@@ -1928,6 +1928,14 @@ if (!ok) return this.askConfirm('Hapus arsip ini? Tidak bisa dibatalkan.', () =>
 this.state.savedSchedules = this.state.savedSchedules.filter(x => x.id !== id); this.saveState(); this.render();
 }
 
+// Nama depan; jika ada yang sama, ditambah inisial nama berikutnya
+exportName(emp) {
+const parts = e => String(e.name || '').trim().toUpperCase().split(/\s+/);
+const [first, ...rest] = parts(emp);
+const twin = this.state.employees.some(e => e.id !== emp.id && parts(e)[0] === first);
+return twin && rest.length ? `${first} ${rest[0][0]}.` : first;
+}
+
 exportWeeks() {
 const weeks = [];
 this.generateDateRange(this.state.startDate, this.state.endDate).forEach(d => {
@@ -1982,7 +1990,7 @@ this.exportWeeks().forEach(week => {
     });
     r += 2;
     this.getSortedEmployees().forEach(emp => {
-        paint(ws.getCell(r, 1), emp.name.toUpperCase(), 'FFC000', '000000', true);
+        paint(ws.getCell(r, 1), this.exportName(emp), 'FFC000', '000000', true);
         week.days.forEach((d, i) => { const c = this.exportCell(emp.id, d); paint(ws.getCell(r, i + 2), c.text, c.fill, c.color); });
         r++;
     });
@@ -2021,7 +2029,7 @@ this.exportWeeks().forEach(week => {
             week.days.map(d => ({ content: String(Number(d.dateNum)), styles: { fontStyle: 'normal' } }))
         ],
         body: emps.map(emp => [
-            { content: emp.name.toUpperCase(), styles: { fillColor: orange, fontStyle: 'bold' } },
+            { content: this.exportName(emp), styles: { fillColor: orange, fontStyle: 'bold' } },
             ...week.days.map(d => { const c = this.exportCell(emp.id, d); return { content: c.text, styles: { fillColor: rgb(c.fill), textColor: rgb(c.color) } }; })
         ])
     });
