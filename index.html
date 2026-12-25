@@ -2140,7 +2140,7 @@ window.app = new SmartShiftApp();
 .team button,.team select{min-height:42px;border-radius:11px;padding:8px 13px;background:#fff4c9;border:1px solid #f1e2ac;font-weight:600}
 body.role-viewer .wk-chip select,body.role-viewer [onclick*="autoGenerate"],body.role-viewer [onclick*="app.undo"],body.role-viewer [onclick*="app.redo"],body.role-viewer [onclick*="saveToHistory"],body.role-viewer [onclick*="FromHistory"],body.role-viewer [onclick*="duplicateHistory"],body.role-viewer [onclick*="deleteHistory"]{display:none!important}
 body.role-viewer .sub-page input,body.role-viewer .sub-page select{pointer-events:none;opacity:.6}
-body:not(.role-owner) [onclick*="confirmClear"],body:not(.role-owner) [onclick*="clearActivity"],body:not(.role-owner) [onclick*="ResetAll"],body:not(.role-owner) [onclick*="exportJSONBackup"],body:not(.role-owner) [onclick*="json-import-input"]{display:none!important}
+body:not(.role-owner) [onclick*="confirmClearHistory"],body.role-viewer [onclick*="confirmClearSchedule"],body:not(.role-owner) [onclick*="clearActivity"],body:not(.role-owner) [onclick*="ResetAll"],body:not(.role-owner) [onclick*="exportJSONBackup"],body:not(.role-owner) [onclick*="json-import-input"]{display:none!important}
 </style>
 <div id="gate"><img id="gate-logo" alt="Logo Tianlala"><h1>KalaShift</h1><div id="gate-dots"><i></i><i></i><i></i></div><p id="gate-msg">Memuat...</p><button id="gate-ask" hidden>Minta akses</button><button id="gate-in" hidden>Masuk dengan Google</button><button id="gate-out" hidden>Ganti akun</button></div>
 <script>document.getElementById('gate-logo').src = document.querySelector('.brand-logo img').src;</script>
@@ -2242,9 +2242,9 @@ async function start() {
             return original.apply(app, args);
         };
     });
-    guard(['updateCell', 'autoGenerateSchedule', 'updateMeta', 'updatePref', 'updateShift', 'updateDayNote', 'confirmAddEmployee', 'confirmEditEmployee', 'deleteEmployee', 'confirmAddShift', 'deleteShift', 'saveToHistory', 'loadFromHistory', 'duplicateHistory', 'deleteHistory', 'undo', 'redo'],
+    guard(['updateCell', 'autoGenerateSchedule', 'updateMeta', 'updatePref', 'updateShift', 'updateDayNote', 'confirmAddEmployee', 'confirmEditEmployee', 'deleteEmployee', 'confirmAddShift', 'deleteShift', 'saveToHistory', 'loadFromHistory', 'duplicateHistory', 'deleteHistory', 'undo', 'redo', 'confirmClearSchedule', 'clearSchedule'],
         () => role === 'owner' || role === 'editor', 'Akun Anda hanya bisa melihat');
-    guard(['confirmClearSchedule', 'clearSchedule', 'confirmResetAllData', 'resetAllData', 'confirmClearHistory', 'clearHistory', 'clearActivity', 'exportJSONBackup', 'handleJsonImport'],
+    guard(['confirmResetAllData', 'resetAllData', 'confirmClearHistory', 'clearHistory', 'clearActivity', 'exportJSONBackup', 'handleJsonImport'],
         () => role === 'owner', 'Hanya pemilik yang bisa melakukan ini');
 
     let requests = [], members = [], teamStops = [];
