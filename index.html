@@ -2123,16 +2123,31 @@ window.app = new SmartShiftApp();
 #gate{position:fixed;inset:0;z-index:9999;background:#fffdf6;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:28px;text-align:center}
 #gate[hidden]{display:none}
 #gate button{background:#171717;color:#fff;border-radius:14px;padding:13px 22px;font-weight:600}
-#account{display:flex;justify-content:space-between;gap:8px;padding:8px 14px 0;font-size:11px;color:#666}
+#gate button[hidden],#gate-dots[hidden]{display:none}
+#gate-logo{width:112px;height:112px;border-radius:50%;object-fit:cover;animation:bee 1.8s ease-in-out infinite;box-shadow:0 0 0 8px #ffe68a}
+#gate h1{font-size:30px;font-weight:800;animation:rise .7s ease both}
+#gate-dots{display:flex;gap:8px}
+#gate-dots i{width:10px;height:10px;border-radius:50%;background:#f7c928;animation:dot 1s ease-in-out infinite}
+#gate-dots i:nth-child(2){animation-delay:.15s}#gate-dots i:nth-child(3){animation-delay:.3s}
+@keyframes bee{50%{transform:translateY(-12px) rotate(6deg)}}
+@keyframes rise{from{opacity:0;transform:translateY(14px)}}
+@keyframes dot{50%{transform:translateY(-8px);opacity:.5}}
+@media(prefers-reduced-motion:reduce){#gate *{animation:none!important}}
+.team{background:#fff;border:1px solid #eee8d9;border-radius:18px;padding:14px;margin-top:12px;font-size:13px}
+.team h3{font-weight:700;margin-bottom:6px}
+.team-row{display:flex;flex-wrap:wrap;align-items:center;gap:7px;padding:10px 0;border-top:1px solid #eee}
+.team-row span{flex:1 1 100%;overflow-wrap:anywhere}
+.team button,.team select{min-height:42px;border-radius:11px;padding:8px 13px;background:#fff4c9;border:1px solid #f1e2ac;font-weight:600}
 body.role-viewer .wk-chip select,body.role-viewer [onclick*="autoGenerate"],body.role-viewer [onclick*="app.undo"],body.role-viewer [onclick*="app.redo"],body.role-viewer [onclick*="saveToHistory"],body.role-viewer [onclick*="FromHistory"],body.role-viewer [onclick*="duplicateHistory"],body.role-viewer [onclick*="deleteHistory"]{display:none!important}
 body.role-viewer .sub-page input,body.role-viewer .sub-page select{pointer-events:none;opacity:.6}
 body:not(.role-owner) [onclick*="confirmClear"],body:not(.role-owner) [onclick*="clearActivity"],body:not(.role-owner) [onclick*="ResetAll"],body:not(.role-owner) [onclick*="exportJSONBackup"],body:not(.role-owner) [onclick*="json-import-input"]{display:none!important}
 </style>
-<div id="gate"><h1 style="font-size:24px;font-weight:700">KalaShift</h1><p id="gate-msg">Memuat...</p><button id="gate-in" hidden>Masuk dengan Google</button><button id="gate-out" hidden>Ganti akun</button></div>
+<div id="gate"><img id="gate-logo" alt="Logo Tianlala"><h1>KalaShift</h1><div id="gate-dots"><i></i><i></i><i></i></div><p id="gate-msg">Memuat...</p><button id="gate-ask" hidden>Minta akses</button><button id="gate-in" hidden>Masuk dengan Google</button><button id="gate-out" hidden>Ganti akun</button></div>
+<script>document.getElementById('gate-logo').src = document.querySelector('.brand-logo img').src;</script>
 <script type="module">
 const V = 'https://www.gstatic.com/firebasejs/10.12.2/';
 const $ = id => document.getElementById(id);
-const gate = (msg, login = false, logout = false) => { $('gate').hidden = false; $('gate-msg').textContent = msg; $('gate-in').hidden = !login; $('gate-out').hidden = !logout; };
+const gate = (msg, login = false, logout = false, ask = false) => { $('gate').hidden = false; $('gate-ask').hidden = !ask; $('gate-dots').hidden = login || logout; $('gate-msg').textContent = msg; $('gate-in').hidden = !login; $('gate-out').hidden = !logout; };
 
 async function start() {
     const [{ initializeApp }, A, F] = await Promise.all(['app', 'auth', 'firestore'].map(n => import(V + 'firebase-' + n + '.js')));
@@ -2232,13 +2247,60 @@ async function start() {
     guard(['confirmClearSchedule', 'clearSchedule', 'confirmResetAllData', 'resetAllData', 'confirmClearHistory', 'clearHistory', 'clearActivity', 'exportJSONBackup', 'handleJsonImport'],
         () => role === 'owner', 'Hanya pemilik yang bisa melakukan ini');
 
-    const bar = document.createElement('div');
-    bar.id = 'account';
-    $('view-container').before(bar);
+    let requests = [], members = [], teamStops = [];
+    const el = (tag, text, parent) => { const x = document.createElement(tag); if (text) x.textContent = text; parent?.append(x); return x; };
+    const button = (text, row, fn) => { el('button', text, row).onclick = () => fn().catch(() => app.showToast('Gagal, cek aturan Firebase atau internet', 'error')); };
+    const approve = (r, next) => { const b = F.writeBatch(db); b.set(F.doc(db, 'access', r.id), { role: next, name: r.name || '' }); b.delete(F.doc(db, 'requests', r.id)); return b.commit(); };
+
+    const panel = () => {
+        $('team-panel')?.remove();
+        if (app.currentTab !== 'settings' || !role) return;
+        const box = el('div'); box.id = 'team-panel';
+        const account = el('div', '', box); account.className = 'team';
+        el('h3', 'Akun', account);
+        const me = el('div', '', account); me.className = 'team-row';
+        el('span', `${email} (${role === 'owner' ? 'Pemilik' : role === 'viewer' ? 'Crew, lihat saja' : 'Crew'})`, me);
+        button('Keluar', me, () => A.signOut(auth).then(() => location.reload()));
+        if (role === 'owner') {
+            const team = el('div', '', box); team.className = 'team';
+            el('h3', `Permintaan akses (${requests.length})`, team);
+            if (!requests.length) el('p', 'Belum ada permintaan.', team);
+            requests.forEach(r => {
+                const row = el('div', '', team); row.className = 'team-row';
+                el('span', `${r.name || ''} ${r.id}`, row);
+                button('Editor', row, () => approve(r, 'editor'));
+                button('Lihat saja', row, () => approve(r, 'viewer'));
+                button('Tolak', row, () => F.deleteDoc(F.doc(db, 'requests', r.id)));
+            });
+            el('h3', 'Anggota tim', team).style.marginTop = '14px';
+            members.filter(m => m.id !== email).forEach(m => {
+                const row = el('div', '', team); row.className = 'team-row';
+                el('span', `${m.name || ''} ${m.id}`, row);
+                const pick = el('select', '', row);
+                [['editor', 'Editor'], ['viewer', 'Lihat saja']].forEach(([v, t]) => { el('option', t, pick).value = v; });
+                pick.value = m.role;
+                pick.onchange = () => F.setDoc(F.doc(db, 'access', m.id), { role: pick.value, name: m.name || '' }).catch(() => app.showToast('Gagal mengubah akses', 'error'));
+                button('Hapus', row, async () => { if (confirm(`Cabut semua akses ${m.id}?`)) await F.deleteDoc(F.doc(db, 'access', m.id)); });
+            });
+        }
+        $('view-container').append(box);
+    };
+    const render = app.render;
+    app.render = function (...args) { const result = render.apply(app, args); panel(); return result; };
+    const watchTeam = () => {
+        teamStops.forEach(f => f()); teamStops = [];
+        if (role !== 'owner') return;
+        const list = (name, set) => teamStops.push(F.onSnapshot(F.collection(db, name), snap => { set(snap.docs.map(d => ({ id: d.id, ...d.data() }))); panel(); }, () => {}));
+        list('requests', v => { if (v.length > requests.length) app.showToast('Ada permintaan akses baru, buka Pengaturan', 'info'); requests = v; });
+        list('access', v => { members = v; });
+    };
 
     $('gate-in').onclick = () => A.signInWithPopup(auth, new A.GoogleAuthProvider())
         .catch(e => gate('Gagal masuk (' + e.code + '). Buka lewat Safari atau Chrome.', true));
     $('gate-out').onclick = () => A.signOut(auth).then(() => location.reload());
+    $('gate-ask').onclick = () => F.setDoc(F.doc(db, 'requests', email), { name: auth.currentUser?.displayName || '', at: new Date().toISOString() })
+        .then(() => gate('Permintaan terkirim. Halaman ini terbuka sendiri setelah disetujui.', false, true))
+        .catch(() => gate('Gagal mengirim permintaan. Coba lagi.', false, true, true));
 
     A.onAuthStateChanged(auth, user => {
         stop();
@@ -2249,14 +2311,12 @@ async function start() {
             const next = snap.data()?.role;
             if (!['owner', 'editor', 'viewer'].includes(next)) {
                 stop(); role = null;
-                return gate(`${email} belum diberi akses. Hubungi pemilik jadwal.`, false, true);
+                return gate(`${email} belum diberi akses.`, false, true, true);
             }
             role = next;
             document.body.classList.remove('role-owner', 'role-editor', 'role-viewer');
             document.body.classList.add('role-' + role);
-            bar.innerHTML = '<span></span><button>Keluar</button>';
-            bar.firstChild.textContent = `${email} (${{ owner: 'Pemilik', editor: 'Editor', viewer: 'Lihat saja' }[role]})`;
-            bar.lastChild.onclick = $('gate-out').onclick;
+            watchTeam();
             if (!stops.length) listen(); else paint();
         }, () => gate('Tidak bisa memeriksa akses.', false, true));
     });
