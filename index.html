@@ -2167,6 +2167,48 @@ window.app = new SmartShiftApp();
 @keyframes rise{from{opacity:0;transform:translateY(14px)}}
 @keyframes dot{50%{transform:translateY(-8px);opacity:.5}}
 @media(prefers-reduced-motion:reduce){#gate *{animation:none!important}}
+.acc{background:linear-gradient(215deg,#fff1cf,#fffdf8 55%);border:2px solid #fbe3a6;border-radius:22px;padding:14px;margin-top:12px;box-shadow:0 4px 14px rgba(247,201,40,.12)}
+.acc svg,.drawer svg{width:16px;height:16px;flex:none}
+.acc-top,.acc-who,.acc-foot{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.acc-top h3{font-size:15px;font-weight:700}
+.acc-badge{display:flex;align-items:center;gap:5px;background:#ffedb8;color:#8a5a00;border-radius:99px;padding:4px 11px;font-size:11px;font-weight:700}
+.acc .acc-badge svg{width:13px;height:13px;color:#e8a800}
+.acc-who{padding:11px 0 12px;border-bottom:1px solid #f1ead8}
+.acc-who>svg{color:#bbb}
+.acc-avatar,.member-avatar{position:relative;width:46px;height:46px;border-radius:50%;background:linear-gradient(160deg,#ffd35c,#ffe9a8);display:grid;place-items:center;flex:none}
+.acc .acc-avatar svg{width:25px;height:25px;color:#fff;fill:#fff}
+.acc-dot{position:absolute;right:0;bottom:0;width:13px;height:13px;border-radius:50%;background:#22c55e;border:2px solid #fff}
+.acc-info{flex:1;min-width:0}
+.acc-name{font-weight:700;font-size:15px;overflow-wrap:anywhere}
+.acc-mail{font-size:12px;color:#666;overflow-wrap:anywhere}
+.acc-foot{padding-top:11px;flex-wrap:wrap}
+.acc-as{display:flex;align-items:center;gap:6px;background:#fff1c9;color:#555;border-radius:10px;padding:6px 10px;font-size:11px;font-weight:600}
+.acc-as i{width:8px;height:8px;border-radius:50%;background:#22c55e}
+.acc-out{display:flex;align-items:center;gap:6px;min-height:40px;background:#ffdcd6;color:#d32f2f;border:1px solid #f9bdb5;border-radius:13px;padding:7px 15px;font-size:13px;font-weight:700}
+.team-title{font-weight:700;font-size:15px;margin:14px 4px 0}
+.drawer-head .head-icon{width:36px;height:36px;border-radius:11px;background:#d6e8ff;color:#1d6fc4;display:grid;place-items:center}
+.drawer .head-icon svg{width:20px;height:20px}
+.drawer-head .head-arrow{width:32px;height:32px;border-radius:50%;border:1px solid #cddff7;display:grid;place-items:center}
+.head-arrow svg{transition:transform .3s}
+.drawer.open .head-arrow svg{transform:rotate(180deg)}
+.drawer{margin-top:12px;background:#fff;border:1px solid #d6e8ff;border-radius:18px;overflow:hidden}
+.drawer-head{display:flex;align-items:center;gap:9px;width:100%;min-height:50px;padding:11px 13px;background:#e3f0ff;border:0;text-align:left;font-size:13px;color:#171717}
+.drawer-head b{flex:1}
+.drawer-head .head-count{background:#fff;color:#1d4e89;border-radius:99px;padding:3px 9px;font-size:11px;font-weight:700}
+.drawer-body{display:grid;grid-template-rows:0fr;visibility:hidden;transition:grid-template-rows .3s ease,visibility .3s}
+.drawer.open .drawer-body{grid-template-rows:1fr;visibility:visible}
+.drawer-list{min-height:0;overflow:hidden}
+.member{display:flex;align-items:flex-start;gap:11px;padding:12px;border-top:1px solid #eee}
+.member:first-child{border-top:0}
+.member-avatar{width:38px;height:38px;flex:none;background:#e3f0ff;color:#1d4e89}
+.member:nth-child(even) .member-avatar{background:#ffe68a;color:#765b00}
+.member .acc-info{flex:1}
+.member-acts{display:flex;align-items:center;gap:8px;margin-top:7px}
+.role-pill{border:0;border-radius:99px;min-height:34px;padding:5px 11px;font-size:12px;font-weight:700}
+.role-pill.viewer{background:#e3f0ff;color:#1d4e89}
+.role-pill.editor{background:#dcf5e1;color:#1b6b33}
+.member-del{width:36px;height:36px;display:grid;place-items:center;border:0;background:transparent;color:#d32f2f}
+@media(prefers-reduced-motion:reduce){.drawer *{transition:none!important}}
 .team{background:#fff;border:1px solid #eee8d9;border-radius:18px;padding:14px;margin-top:12px;font-size:13px}
 .team h3{font-weight:700;margin-bottom:6px}
 .team-row{display:flex;flex-wrap:wrap;align-items:center;gap:7px;padding:10px 0;border-top:1px solid #eee}
@@ -2281,20 +2323,32 @@ async function start() {
     guard(['confirmResetAllData', 'resetAllData', 'confirmClearHistory', 'clearHistory', 'clearActivity', 'exportJSONBackup', 'handleJsonImport'],
         () => role === 'owner', 'Hanya pemilik yang bisa melakukan ini');
 
-    let requests = [], members = [], teamStops = [];
+    let requests = [], members = [], teamStops = [], teamOpen = false;
     const el = (tag, text, parent) => { const x = document.createElement(tag); if (text) x.textContent = text; parent?.append(x); return x; };
     const button = (text, row, fn) => { el('button', text, row).onclick = () => fn().catch(() => app.showToast('Gagal, cek aturan Firebase atau internet', 'error')); };
     const approve = (r, next) => { const b = F.writeBatch(db); b.set(F.doc(db, 'access', r.id), { role: next, name: r.name || '' }); b.delete(F.doc(db, 'requests', r.id)); return b.commit(); };
 
     const panel = () => {
         $('team-panel')?.remove();
+        if (app.currentTab !== 'settings') teamOpen = false;
         if (app.currentTab !== 'settings' || !role) return;
         const box = el('div'); box.id = 'team-panel';
-        const account = el('div', '', box); account.className = 'team';
-        el('h3', 'Akun', account);
-        const me = el('div', '', account); me.className = 'team-row';
-        el('span', `${email} (${role === 'owner' ? 'Pemilik' : role === 'viewer' ? 'Crew, lihat saja' : 'Crew'})`, me);
-        button('Keluar', me, () => A.signOut(auth).then(() => location.reload()));
+        const div = (cls, parent, text) => { const x = el('div', text, parent); x.className = cls; return x; };
+        const icon = (name, parent) => { el('i', '', parent).dataset.lucide = name; };
+        const owner = role === 'owner';
+        const account = div('acc', box);
+        const top = div('acc-top', account); el('h3', 'Akun', top);
+        const badge = div('acc-badge', top); if (owner) icon('crown', badge); el('span', owner ? 'Pemilik' : role === 'viewer' ? 'Crew, lihat saja' : 'Crew', badge);
+        const who = div('acc-who', account);
+        const avatar = div('acc-avatar', who); icon('user', avatar); div('acc-dot', avatar);
+        const info = div('acc-info', who);
+        div('acc-name', info, auth.currentUser?.displayName || email.split('@')[0]);
+        div('acc-mail', info, email);
+        icon('chevron-right', who);
+        const foot = div('acc-foot', account);
+        const as = div('acc-as', foot); el('i', '', as); el('span', `Masuk sebagai ${owner ? 'pemilik' : 'crew'}`, as);
+        const out = el('button', '', foot); out.className = 'acc-out'; icon('log-out', out); el('span', 'Keluar', out);
+        out.onclick = () => A.signOut(auth).then(() => location.reload());
         if (role === 'owner') {
             const team = el('div', '', box); team.className = 'team';
             el('h3', `Permintaan akses (${requests.length})`, team);
@@ -2306,18 +2360,30 @@ async function start() {
                 button('Lihat saja', row, () => approve(r, 'viewer'));
                 button('Tolak', row, () => F.deleteDoc(F.doc(db, 'requests', r.id)));
             });
-            el('h3', 'Anggota tim', team).style.marginTop = '14px';
-            members.filter(m => m.id !== email).forEach(m => {
-                const row = el('div', '', team); row.className = 'team-row';
-                el('span', `${m.name || ''} ${m.id}`, row);
-                const pick = el('select', '', row);
+            const listed = members.filter(m => m.id !== email);
+            el('h3', 'Anggota tim', box).className = 'team-title';
+            const drawer = div('drawer' + (teamOpen ? ' open' : ''), box);
+            const head = el('button', '', drawer); head.className = 'drawer-head'; head.setAttribute('aria-expanded', teamOpen);
+            icon('users', div('head-icon', head)); el('b', 'Anggota tim', head); el('span', `${listed.length} anggota`, head).className = 'head-count'; icon('chevron-down', div('head-arrow', head));
+            head.onclick = () => { teamOpen = !teamOpen; drawer.classList.toggle('open', teamOpen); head.setAttribute('aria-expanded', teamOpen); };
+            const list = div('drawer-list', div('drawer-body', drawer));
+            listed.forEach(m => {
+                const row = div('member', list);
+                icon('user', div('member-avatar', row));
+                const who = div('acc-info', row);
+                div('acc-name', who, m.name || m.id.split('@')[0]);
+                div('acc-mail', who, m.id);
+                const acts = div('member-acts', who);
+                const pick = el('select', '', acts);
                 [['editor', 'Editor'], ['viewer', 'Lihat saja']].forEach(([v, t]) => { el('option', t, pick).value = v; });
-                pick.value = m.role;
+                pick.value = m.role; pick.className = 'role-pill ' + m.role; pick.setAttribute('aria-label', 'Peran ' + m.id);
                 pick.onchange = () => F.setDoc(F.doc(db, 'access', m.id), { role: pick.value, name: m.name || '' }).catch(() => app.showToast('Gagal mengubah akses', 'error'));
-                button('Hapus', row, async () => { if (confirm(`Cabut semua akses ${m.id}?`)) await F.deleteDoc(F.doc(db, 'access', m.id)); });
+                const del = el('button', '', acts); del.className = 'member-del'; del.setAttribute('aria-label', 'Hapus ' + m.id); icon('trash-2', del);
+                del.onclick = async () => { if (confirm(`Cabut semua akses ${m.id}?`)) await F.deleteDoc(F.doc(db, 'access', m.id)).catch(() => app.showToast('Gagal, cek aturan Firebase atau internet', 'error')); };
             });
         }
         $('view-container').append(box);
+        window.lucide?.createIcons();
     };
     const render = app.render;
     app.render = function (...args) { const result = render.apply(app, args); panel(); return result; };
