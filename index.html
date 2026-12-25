@@ -1591,116 +1591,130 @@ this.saveState(); this.closeModal(); this.render();
 }
 
 autoGenerateSchedule(confirmed = false) {
-    const dates = this.generateDateRange(this.state.startDate, this.state.endDate), emps = this.state.employees;
-    if (!emps.length || !dates.length) return this.showToast('Pastikan ada karyawan dan rentang tanggal valid', 'error');
-    const old = this.state.schedule || {};
-    if (!confirmed && emps.some(e => dates.some(d => (old[e.id] || {})[d.iso])))
-        return this.askConfirm('Timpa jadwal periode ini dengan hasil otomatis?', () => this.autoGenerateSchedule(true));
+                const dates = this.generateDateRange(this.state.startDate, this.state.endDate), emps = this.state.employees;
+                if (!emps.length || !dates.length) return this.showToast('Pastikan ada karyawan dan rentang tanggal valid', 'error');
+                const pagiShift = this.state.shifts.find(s => !s.isOff && s.name.toLowerCase().includes('pagi')) || { id: 'P' };
+                const siangShift = this.state.shifts.find(s => !s.isOff && s.name.toLowerCase().includes('siang')) || { id: 'S' };
+                const middleShift = this.state.shifts.find(s => !s.isOff && s.name.toLowerCase().includes('middle')) || { id: 'M' };
+                const offShift = this.state.shifts.find(s => s.isOff) || { id: 'L' };
+                const getGender = emp => (emp.gender === 'P' ? 'P' : 'L');
+                const getWeekKey = iso => { const dt = new Date(iso + 'T00:00:00'), day = dt.getDay(); dt.setDate(dt.getDate() + (day === 0 ? -6 : 1 - day)); return toISO(dt); };
+                const getDow = iso => new Date(iso + 'T00:00:00').getDay();
 
-    const rank = s => ['pagi', 'siang', 'middle'].findIndex(k => s.name.toLowerCase().includes(k)) >>> 0;
-    const work = this.state.shifts.filter(s => !s.isOff).sort((a, b) => rank(a) - rank(b));
-    const off = this.state.shifts.find(s => s.isOff);
-    if (!off || !work.length) return this.showToast('Butuh minimal satu shift kerja dan satu shift libur', 'error');
-    const find = k => work.find(s => s.name.toLowerCase().includes(k));
-    const pagi = find('pagi'), siang = find('siang'), middle = find('middle');
-    const maxRun = Math.max(1, this.state.maxConsecutiveWorkDays);
-    const shiftDay = (iso, n) => { const d = new Date(iso + 'T00:00:00'); d.setDate(d.getDate() + n); return toISO(d); };
-    const weekKey = iso => shiftDay(iso, -((new Date(iso + 'T00:00:00').getDay() + 6) % 7));
+                const computeShiftComposition = (workingCount) => {
+                    if (workingCount <= 0) return { pagi: 0, siang: 0, middle: 0 };
+                    if (workingCount === 7) return { pagi: 3, siang: 3, middle: 1 };
+                    if (workingCount > 7) return { pagi: 3, siang: 3, middle: workingCount - 6 };
+                    if (workingCount === 6) return { pagi: 3, siang: 3, middle: 0 };
+                    if (workingCount === 5) return { pagi: 2, siang: 3, middle: 0 };
+                    if (workingCount === 4) return { pagi: 2, siang: 2, middle: 0 };
+                    // < 4 orang: bagi seimbang, Siang boleh lebih 1 orang (misal 3 -> Pagi 1, Siang 2)
+                    const siang = Math.ceil(workingCount / 2);
+                    const pagi = workingCount - siang;
+                    return { pagi, siang, middle: 0 };
+                };
 
-    const info = {}, offCount = {}, planned = {}, result = {}, problems = [];
-    emps.forEach(e => {
-        result[e.id] = {};
-        const past = old[e.id] || {};
-        let run = 0;
-        for (let iso = shiftDay(dates[0].iso, -1); past[iso] && !this.getShiftObj(past[iso]).isOff && run < maxRun; iso = shiftDay(iso, -1)) run++;
-        info[e.id] = { run, prev: this.getShiftObj(past[shiftDay(dates[0].iso, -1)]), count: {} };
-    });
+                if (!confirmed && emps.some(e => dates.some(d => ((this.state.schedule || {})[e.id] || {})[d.iso])))
+                    return this.askConfirm('Timpa jadwal periode ini dengan hasil otomatis?', () => this.autoGenerateSchedule(true));
+                this.pushUndo();
+                const oldSched = this.state.schedule || {}, newSched = {}, requestedOffByWeek = {}, offCountByDay = {}, weeksMap = new Map();
+                emps.forEach(emp => { newSched[emp.id] = {}; });
+                dates.forEach(d => {
+                    const wk = getWeekKey(d.iso);
+                    if (!weeksMap.has(wk)) weeksMap.set(wk, []);
+                    weeksMap.get(wk).push(d);
+                    offCountByDay[d.iso] = 0;
+                    if (!requestedOffByWeek[wk]) requestedOffByWeek[wk] = {};
+                });
+                dates.forEach(d => {
+                    if (d.isWeekend) return;
+                    const wk = getWeekKey(d.iso);
+                    emps.forEach(emp => {
+                        const oldId = (oldSched[emp.id] || {})[d.iso];
+                        if (oldId && this.getShiftObj(oldId).isOff) {
+                            requestedOffByWeek[wk][emp.id] = d.iso;
+                            newSched[emp.id][d.iso] = offShift.id;
+                            offCountByDay[d.iso]++;
+                        }
+                    });
+                });
+                const empDayOffHistory = {};
+                emps.forEach(emp => { empDayOffHistory[emp.id] = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 }; });
+                Object.keys(requestedOffByWeek).forEach(wk => emps.forEach(emp => { const iso = requestedOffByWeek[wk][emp.id]; if (iso) { const dow = getDow(iso); if (dow >= 1 && dow <= 5) empDayOffHistory[emp.id][dow]++; } }));
+                Array.from(weeksMap.keys()).sort().forEach((wk, wIdx) => {
+                    const weekdays = weeksMap.get(wk).filter(d => !d.isWeekend);
+                    if (!weekdays.length) return;
+                    const needOff = emps.filter(emp => !requestedOffByWeek[wk][emp.id]);
+                    const rotated = needOff.map((emp, idx) => ({ emp, idx })).sort((a, b) => ((a.idx + wIdx * 2) % needOff.length) - ((b.idx + wIdx * 2) % needOff.length));
+                    rotated.forEach(({ emp }) => {
+                        let bestDay = null, bestScore = Infinity;
+                        weekdays.forEach((d, dIdx) => {
+                            if (offCountByDay[d.iso] >= 2) return;
+                            const score = offCountByDay[d.iso] * 100 + (empDayOffHistory[emp.id][getDow(d.iso)] || 0) * 20 + (((dIdx - wIdx) % weekdays.length + weekdays.length) % weekdays.length) * 0.1;
+                            if (score < bestScore) { bestScore = score; bestDay = d; }
+                        });
+                        if (bestDay) { newSched[emp.id][bestDay.iso] = offShift.id; offCountByDay[bestDay.iso]++; const dow = getDow(bestDay.iso); if (dow >= 1 && dow <= 5) empDayOffHistory[emp.id][dow]++; }
+                    });
+                });
+                const isOffAt = (empId, idx) => idx >= 0 && idx < dates.length && newSched[empId][dates[idx].iso] === offShift.id;
+                const PATTERN = ['S', 'S', 'P', 'S', 'S', 'P'], patternPos = {}, middleCount = {}, pagiCount = {}, siangCount = {};
+                emps.forEach((emp, idx) => { patternPos[emp.id] = idx % PATTERN.length; middleCount[emp.id] = pagiCount[emp.id] = siangCount[emp.id] = 0; });
+                const combinations = (arr, k) => {
+                    if (k <= 0) return [[]];
+                    if (k > arr.length) return [];
+                    const res = [];
+                    const go = (s, c) => { if (c.length === k) return res.push(c.slice()); for (let i = s; i <= arr.length - (k - c.length); i++) { c.push(arr[i]); go(i + 1, c); c.pop(); } };
+                    go(0, []);
+                    return res;
+                };
+                let warningCount = 0;
+                dates.forEach((d, dIdx) => {
+                    emps.forEach(emp => { if (isOffAt(emp.id, dIdx)) patternPos[emp.id] = 0; });
+                    let pool = emps.filter(emp => !isOffAt(emp.id, dIdx));
+                    const { pagi: targetPagi, siang: targetSiang, middle: targetMiddle } = computeShiftComposition(pool.length);
 
-    // Satu libur per minggu di hari kerja; libur yang sudah diisi dipertahankan
-    const weeks = {};
-    dates.forEach(d => (weeks[weekKey(d.iso)] ||= []).push(d));
-    Object.values(weeks).forEach((days, w) => {
-        const weekdays = days.filter(d => !d.isWeekend);
-        if (!weekdays.length) return;
-        const need = emps.filter(e => {
-            const asked = weekdays.find(d => (old[e.id] || {})[d.iso] && this.getShiftObj(old[e.id][d.iso]).isOff);
-            if (asked) { planned[e.id + asked.iso] = 'asked'; offCount[asked.iso] = (offCount[asked.iso] || 0) + 1; }
-            return !asked;
-        });
-        need.forEach((_, i) => {
-            const e = need[(i + w) % need.length];
-            const best = [...weekdays].sort((a, b) => (offCount[a.iso] || 0) - (offCount[b.iso] || 0))[0];
-            planned[e.id + best.iso] = 'auto';
-            offCount[best.iso] = (offCount[best.iso] || 0) + 1;
-        });
-    });
+                    if (targetMiddle > 0 && pool.length) {
+                        const elig = pool.filter(emp => !isOffAt(emp.id, dIdx + 1));
+                        const cands = (elig.length >= targetMiddle ? elig : pool)
+                            .slice()
+                            .sort((a, b) => (middleCount[a.id] - middleCount[b.id]) || ((pagiCount[b.id] + siangCount[b.id]) - (pagiCount[a.id] + siangCount[a.id])));
+                        const chosenMiddle = cands.slice(0, Math.min(targetMiddle, cands.length));
+                        const chosenIds = new Set(chosenMiddle.map(e => e.id));
+                        chosenMiddle.forEach(mEmp => {
+                            newSched[mEmp.id][d.iso] = middleShift.id;
+                            middleCount[mEmp.id]++;
+                            patternPos[mEmp.id] = (patternPos[mEmp.id] + 1) % PATTERN.length;
+                        });
+                        pool = pool.filter(e => !chosenIds.has(e.id));
+                    }
 
-    const hadOff = {};
-    dates.forEach(d => {
-        const wk = weekKey(d.iso), today = {};
-        const pool = emps.filter(e => {
-            const p = planned[e.id + d.iso];
-            const isOff = info[e.id].run >= maxRun || p === 'asked' || (p === 'auto' && !hadOff[e.id + wk]);
-            if (isOff) { today[e.id] = off; hadOff[e.id + wk] = true; }
-            return !isOff;
-        });
-        const can = (e, s) => restOk(info[e.id].prev, s);
-        const n = s => Object.values(today).filter(x => x === s).length;
-        const take = s => {
-            const cands = pool.filter(e => !today[e.id] && can(e, s));
-            const score = e => (s === pagi ? 0 : (pagi && can(e, pagi) ? 1000 : 0)) + (info[e.id].count[s.id] || 0) * 10 - (info[e.id].prev === s ? 1 : 0);
-            cands.sort((a, b) => score(a) - score(b));
-            if (cands[0]) today[cands[0].id] = s;
-            return !!cands[0];
-        };
-        // 1) penuhi minimal staf, 2) komposisi ideal, 3) sisanya
-        const max = Math.max(0, ...work.map(s => s.minStaff));
-        for (let r = 0; r < max; r++) work.forEach(s => { if (n(s) < s.minStaff) take(s); });
-        const size = pool.length;
-        const sg = size >= 6 ? 3 : size === 5 ? 3 : Math.ceil(size / 2);
-        const pg = size >= 6 ? 3 : size - sg;
-        [[pagi, pg], [siang, sg], [middle, size - 6]].forEach(([s, goal]) => { while (s && n(s) < goal && take(s)); });
-        pool.filter(e => !today[e.id]).forEach(e => {
-            today[e.id] = [siang, middle, ...work].find(s => s && can(e, s)) || off;
-        });
-
-        // Usahakan Pagi dan Siang tidak berisi perempuan semua
-        const team = s => pool.filter(e => today[e.id] === s);
-        const allF = t => t.length && t.every(e => e.gender === 'P');
-        [[pagi, siang], [siang, pagi]].forEach(([a, b]) => {
-            if (!a || !b || !allF(team(a))) return;
-            for (const x of team(a)) for (const y of team(b)) {
-                if (y.gender !== 'P' && can(x, b) && can(y, a) && team(b).some(z => z !== y && z.gender !== 'P')) {
-                    today[x.id] = b; today[y.id] = a; return;
-                }
+                    const combos = combinations(pool, Math.min(targetPagi, pool.length));
+                    let bestCombo = combos[0] || [], bestPenalty = Infinity;
+                    const avgPagi = emps.length ? emps.reduce((sum, e) => sum + pagiCount[e.id], 0) / emps.length : 0;
+                    combos.forEach(pagiTeam => {
+                        const pIds = new Set(pagiTeam.map(e => e.id)), siangTeam = pool.filter(e => !pIds.has(e.id));
+                        let penalty = 0;
+                        if (pagiTeam.length && pagiTeam.every(e => getGender(e) === 'P')) penalty += 100000;
+                        if (siangTeam.length && siangTeam.every(e => getGender(e) === 'P')) penalty += 100000;
+                        pagiTeam.forEach(emp => { if (isOffAt(emp.id, dIdx - 1)) penalty += 10000; if (PATTERN[patternPos[emp.id]] !== 'P') penalty += 10; const diff = pagiCount[emp.id] - avgPagi; penalty += diff > 0 ? diff * 4 : diff; });
+                        siangTeam.forEach(emp => { if (isOffAt(emp.id, dIdx + 1)) penalty += 10000; if (PATTERN[patternPos[emp.id]] !== 'S') penalty += 10; });
+                        if (penalty < bestPenalty) { bestPenalty = penalty; bestCombo = pagiTeam; }
+                    });
+                    const bestPIds = new Set(bestCombo.map(e => e.id));
+                    if (bestPenalty >= 100000) warningCount++;
+                    pool.forEach(emp => {
+                        if (bestPIds.has(emp.id)) { newSched[emp.id][d.iso] = pagiShift.id; pagiCount[emp.id]++; }
+                        else { newSched[emp.id][d.iso] = siangShift.id; siangCount[emp.id]++; }
+                        patternPos[emp.id] = (patternPos[emp.id] + 1) % PATTERN.length;
+                    });
+                });
+                emps.forEach(emp => { this.state.schedule[emp.id] = { ...(oldSched[emp.id] || {}), ...newSched[emp.id] }; });
+                this.saveState(); this.render();
+                this.logActivity('Jadwal', 'Jadwal dibuat otomatis', `${this.formatDateIndo(this.state.startDate)} s/d ${this.formatDateIndo(this.state.endDate)}, ${emps.length} crew`);
+                this.showToast(warningCount > 0 ? `Jadwal dibuat, ada ${warningCount} hari sulit memenuhi aturan gender` : 'Jadwal otomatis berhasil dibuat!', warningCount > 0 ? 'error' : 'success');
             }
-        });
 
-        const short = work.filter(s => n(s) < s.minStaff).map(s => `${s.name} kurang ${s.minStaff - n(s)}`);
-        if ([pagi, siang].some(s => s && allF(team(s)))) short.push('tim perempuan semua');
-        if (short.length) problems.push(`${d.dayShort} ${d.dateNum} ${d.monthName}: ${short.join(', ')}`);
-
-        emps.forEach(e => {
-            const s = today[e.id], i = info[e.id];
-            result[e.id][d.iso] = s.id;
-            i.run = s.isOff ? 0 : i.run + 1;
-            i.count[s.id] = (i.count[s.id] || 0) + 1;
-            i.prev = s;
-        });
-    });
-
-    this.pushUndo();
-    emps.forEach(e => { this.state.schedule[e.id] = { ...(this.state.schedule[e.id] || {}), ...result[e.id] }; });
-    this.saveState();
-    this.render();
-    this.logActivity('Jadwal', 'Jadwal dibuat otomatis', `${this.formatDateIndo(this.state.startDate)} s/d ${this.formatDateIndo(this.state.endDate)}, ${emps.length} crew`);
-    if (!problems.length) return this.showToast('Jadwal otomatis berhasil dibuat!', 'success');
-    this.showModal(`<h3 class="text-lg font-bold text-navy mb-2">Jadwal dibuat, ${problems.length} hari perlu dicek</h3>
-        <div class="text-sm text-slate-600 space-y-1 max-h-[50vh] overflow-y-auto">${problems.map(p => `<p>${this.escapeHtml(p)}</p>`).join('')}</div>
-        <button onclick="app.closeModal()" class="mt-4 w-full py-2.5 rounded-xl bg-navy text-white text-sm font-semibold">Mengerti</button>`);
-}
-
-askConfirm(message, action) {
+            askConfirm(message, action) {
     this._pending = action;
     this.showModal(`<p class="text-sm font-semibold text-navy">${this.escapeHtml(message)}</p>
         <div class="flex justify-end gap-2 mt-6">
