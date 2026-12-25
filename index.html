@@ -730,7 +730,7 @@
                     const empSched = this.state.schedule[emp.id] || {};
                     dates.forEach(d => {
                         const s = this.getShiftObj(empSched[d.iso]);
-                        if (s.isOff) libur++;
+                        if (s.isOff) { if (!s.absence) libur++; }
                         else if (s.id) {
                             totalWork++;
                             const lower = s.name.toLowerCase();
@@ -1018,7 +1018,7 @@ if (['employees', 'shifts', 'export', 'outlet-rules', 'display-prefs', 'storage-
                 const time = shift && !shift.isOff ? `<small>${esc(this.formatShiftTimeDot(shift.start))} - ${esc(this.formatShiftTimeDot(shift.end))}</small>` : '';
                 const initials = String(emp.name || '').trim().split(/\s+/).map(w => w[0]).join('').slice(0, 2);
                 const one = initials.length < 2 ? String(emp.name || '').slice(0, 2) : initials;
-                const [cls, status] = !shift ? ['none', 'Belum diisi'] : shift.isOff ? ['off', 'Libur'] : ['on', 'Masuk'];
+                const [cls, status] = !shift ? ['none', 'Belum diisi'] : shift.isOff ? ['off', shift.absence ? shift.name : 'Libur'] : ['on', 'Masuk'];
                 return `<button type="button" class="crew-row" onclick="app.openEmployeeScheduleModal('${emp.id}')">
                   <span class="crew-shift" style="${style}"><b>${shift ? esc(shift.name) : '-'}</b>${time}</span>
                   <span class="crew-avatar" style="${style}">${esc(one.toUpperCase())}</span>
@@ -1057,15 +1057,15 @@ const sel = this.weekDate || this.deviceDate;
 const { start, end, days } = this.getWeekRangeMonSun(sel);
 const shifts = this.state.shifts, all = this.getSortedEmployees();
 const emps = all.filter(e => !this.shiftFilter || (this.state.schedule[e.id] || {})[sel] === this.shiftFilter);
-const look = sh => !sh ? '' : sh.isOff ? 'background:#171717;color:#fff' : `background:${esc(sh.color)};color:${esc(sh.textColor)}`;
+const look = sh => !sh ? '' : sh.isOff && !sh.absence ? 'background:#171717;color:#fff' : `background:${esc(sh.color)};color:${esc(sh.textColor)}`;
 const dayLabel = d => `${d.dayName.slice(0, 3)}<br>${d.dateNum}`;
 const rows = emps.map(emp => {
   const mine = this.state.schedule[emp.id] || {};
   const list = days.map(d => shifts.find(x => x.id === mine[d.iso]));
-  const work = list.filter(x => x && !x.isOff).length, off = list.filter(x => x && x.isOff).length;
+  const work = list.filter(x => x && !x.isOff).length, off = list.filter(x => x && x.isOff && !x.absence).length, away = list.filter(x => x && x.absence).length;
   return `<tr><th class="wk-name"><button onclick="app.openEmployeeScheduleModal('${emp.id}', '${sel}')">
     <span class="wk-avatar">${esc(String(emp.name).charAt(0).toUpperCase())}</span>
-    <span><b>${esc(this.widgetName(emp.name))}</b><small>${esc(emp.role || 'Staff')}<br>${work} kerja, ${off} libur</small></span></button></th>
+    <span><b>${esc(this.widgetName(emp.name))}</b><small>${esc(emp.role || 'Staff')}<br>${work} kerja, ${off} libur${away ? `, ${away} absen` : ''}</small></span></button></th>
     ${days.map((d, n) => {
       const sh = list[n];
       return `<td><div class="wk-chip" style="${look(sh)}"><b>${sh ? esc(sh.name) : '—'}</b>${sh && !sh.isOff ? `<small>${esc(sh.start)}</small>` : ''}
@@ -1085,7 +1085,7 @@ return `<div class="dashboard-page">
   <button onclick="app.openShareModal()"><i data-lucide="share" class="w-4 h-4"></i> Bagikan</button></div>
 <div class="wk-card"><div class="wk-scroll"><table><thead><tr><th class="wk-name">Crew</th>${days.map(d => `<th class="${d.iso === sel ? 'on' : ''}">${dayLabel(d)}</th>`).join('')}</tr></thead>
 <tbody>${rows || `<tr><td colspan="8" class="wk-empty">${all.length ? 'Tidak ada crew di shift ini.' : 'Belum ada crew. Tambahkan lewat Pengaturan.'}</td></tr>`}</tbody></table></div>
-<div class="wk-legend">${shifts.map(x => `<span><i style="background:${x.isOff ? '#171717' : esc(x.color)}"></i>${esc(x.name)}${x.isOff ? '' : ` ${esc(x.start)}-${esc(x.end)}`}</span>`).join('')}</div></div>
+<div class="wk-legend">${shifts.map(x => `<span><i style="background:${x.isOff && !x.absence ? '#171717' : esc(x.color)}"></i>${esc(x.name)}${x.isOff ? '' : ` ${esc(x.start)}-${esc(x.end)}`}</span>`).join('')}</div></div>
 <div class="wk-stats">${stat('users', all.length, 'Crew terdaftar')}${stat('clock-3', shifts.filter(x => !x.isOff).length, 'Jenis shift kerja')}${stat('calendar-check', total, 'Total shift minggu ini')}</div>
 <div class="wk-actions">
   <button class="main" onclick="app.autoGenerateSchedule()">Generate Jadwal Otomatis</button>
@@ -1364,7 +1364,7 @@ const offList = [];
 
 this.getSortedEmployees().forEach(emp => {
 const s = this.getShiftObj((this.state.schedule[emp.id] || {})[dateISO]);
-if (s.isOff) offList.push(emp.name);
+if (s.isOff) offList.push({ name: emp.name, type: s.absence ? s.name : 'Libur' });
 else if (s.id) {
 const label = `${s.name} (${s.start}-${s.end})`;
 if (!groups.has(s.id)) groups.set(s.id, { shift: s, label, names: [] });
@@ -1402,7 +1402,10 @@ names.forEach((n, i) => lines.push(`${i + 1}. ${n}`));
 lines.push('');
 });
 
-if (offList.length) lines.push(`*Libur:* ${offList.join(', ')}`);
+['Libur', 'Izin', 'Cuti', 'Sakit'].forEach(type => {
+const names = offList.filter(o => o.type === type).map(o => o.name);
+if (names.length) lines.push(`*${type}:* ${names.join(', ')}`);
+});
 
 const text = lines.join('\n').trim();
 navigator.clipboard?.writeText(text).then(() => {
@@ -1627,11 +1630,15 @@ autoGenerateSchedule(confirmed = false) {
                     if (!requestedOffByWeek[wk]) requestedOffByWeek[wk] = {};
                 });
                 dates.forEach(d => {
+                    emps.forEach(emp => {
+                        const id = (oldSched[emp.id] || {})[d.iso];
+                        if (id && this.getShiftObj(id).absence) newSched[emp.id][d.iso] = id;
+                    });
                     if (d.isWeekend) return;
                     const wk = getWeekKey(d.iso);
                     emps.forEach(emp => {
                         const oldId = (oldSched[emp.id] || {})[d.iso];
-                        if (oldId && this.getShiftObj(oldId).isOff) {
+                        if (oldId && this.getShiftObj(oldId).isOff && !this.getShiftObj(oldId).absence) {
                             requestedOffByWeek[wk][emp.id] = d.iso;
                             newSched[emp.id][d.iso] = offShift.id;
                             offCountByDay[d.iso]++;
@@ -1649,14 +1656,14 @@ autoGenerateSchedule(confirmed = false) {
                     rotated.forEach(({ emp }) => {
                         let bestDay = null, bestScore = Infinity;
                         weekdays.forEach((d, dIdx) => {
-                            if (offCountByDay[d.iso] >= 2) return;
+                            if (offCountByDay[d.iso] >= 2 || newSched[emp.id][d.iso]) return;
                             const score = offCountByDay[d.iso] * 100 + (empDayOffHistory[emp.id][getDow(d.iso)] || 0) * 20 + (((dIdx - wIdx) % weekdays.length + weekdays.length) % weekdays.length) * 0.1;
                             if (score < bestScore) { bestScore = score; bestDay = d; }
                         });
                         if (bestDay) { newSched[emp.id][bestDay.iso] = offShift.id; offCountByDay[bestDay.iso]++; const dow = getDow(bestDay.iso); if (dow >= 1 && dow <= 5) empDayOffHistory[emp.id][dow]++; }
                     });
                 });
-                const isOffAt = (empId, idx) => idx >= 0 && idx < dates.length && newSched[empId][dates[idx].iso] === offShift.id;
+                const isOffAt = (empId, idx) => idx >= 0 && idx < dates.length && Boolean(newSched[empId][dates[idx].iso]) && this.getShiftObj(newSched[empId][dates[idx].iso]).isOff;
                 const PATTERN = ['S', 'S', 'P', 'S', 'S', 'P'], patternPos = {}, middleCount = {}, pagiCount = {}, siangCount = {};
                 emps.forEach((emp, idx) => { patternPos[emp.id] = idx % PATTERN.length; middleCount[emp.id] = pagiCount[emp.id] = siangCount[emp.id] = 0; });
                 const combinations = (arr, k) => {
@@ -1977,7 +1984,7 @@ row.getCell(1).value = eIdx + 1;
 row.getCell(2).value = emp.name;
 dates.forEach((d, dIdx) => {
 const s = this.getShiftObj(empSched[d.iso]);
-if (s.isOff) offCount++; else if (s.id) workCount++;
+if (s.isOff) { if (!s.absence) offCount++; } else if (s.id) workCount++;
 const cell = row.getCell(3 + dIdx);
 cell.value = s.name;
 cell.alignment = {
@@ -2129,6 +2136,23 @@ const o = document.getElementById('modal-overlay'); o.classList.add('hidden'); o
     wrap('updateShift', function (id) { return ['Sistem', 'Pengaturan shift disimpan', 'Shift ' + shift(this, id)]; });
     wrap('confirmAddShift', function () { const n = document.getElementById('new-shift-name').value.trim(); return n && ['Sistem', 'Shift ditambahkan', n]; });
     wrap('updateMeta', function (key, value) { return ['Sistem', 'Aturan jadwal diubah', `${({ outletName: 'Nama outlet', startDate: 'Mulai periode', endDate: 'Selesai periode', maxConsecutiveWorkDays: 'Maks. hari beruntun' })[key] || key}: ${value}`]; });
+})();
+
+// Jenis tidak masuk: Izin, Cuti, Sakit
+(() => {
+    const extra = [['IZ', 'Izin', '#D6E8FF', '#1D4E89'], ['CT', 'Cuti', '#DDF3E0', '#1B6B33'], ['SK', 'Sakit', '#FFD9D6', '#9B2226']];
+    ['createInitialState', 'normalize'].forEach(name => {
+        const original = SmartShiftApp.prototype[name];
+        SmartShiftApp.prototype[name] = function (...args) {
+            const state = original.apply(this, args);
+            extra.forEach(([id, label, color, textColor]) => {
+                if (!state.shifts.some(x => x.id === id || x.name.toLowerCase() === label.toLowerCase())) {
+                    state.shifts.push({ id, code: label, name: label, start: '-', end: '-', color, textColor, minStaff: 0, isOff: true, absence: true });
+                }
+            });
+            return state;
+        };
+    });
 })();
 
 window.addEventListener('DOMContentLoaded', () => {
