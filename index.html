@@ -1032,7 +1032,7 @@ ${action('pn-reset', 'triangle-alert', 'confirmResetAllData', 'Reset Seluruh Dat
             const shiftOf = e => (this.state.schedule[e.id] || {})[date];
             const note = (this.state.dayNotes[date] || '').trim();
             const person = (emp, style, x) => {
-                const [cls, status] = !x ? ['none', 'Belum diisi'] : x.absence ? ['off', x.name] : x.isOff ? ['off', 'Libur'] : ['on', upcoming ? 'Terjadwal' : 'Masuk'];
+                const [cls, status] = !x ? ['none', 'Belum diisi'] : x.absence ? [{ IZ: 'izin', CT: 'cuti', SK: 'sakit' }[x.id] || 'off', x.name] : x.isOff ? ['off', 'Libur'] : ['on', upcoming ? 'Terjadwal' : 'Masuk'];
                 const words = String(emp.name || '').trim().split(/\s+/);
                 const initials = words.length > 1 ? words[0][0] + words[1][0] : String(emp.name || '').slice(0, 2);
                 return `<button type="button" class="grp-person" onclick="app.openEmployeeScheduleModal('${emp.id}')">
@@ -1046,12 +1046,19 @@ ${action('pn-reset', 'triangle-alert', 'confirmResetAllData', 'Reset Seluruh Dat
                   <div class="grp-names">${list.map(e => person(e, style, x)).join('') || '<span class="grp-none">Belum ada orang di shift ini.</span>'}</div></div>`;
             };
             let filled = 0, working = 0, running = 0;
-            const rows = this.state.shifts.map(x => {
+            const work = this.state.shifts.filter(x => !x.isOff).map(x => {
                 const list = emps.filter(e => shiftOf(e) === x.id);
                 filled += list.length;
-                if (!x.isOff && list.length) { working += list.length; running++; }
-                return !list.length && x.absence ? '' : group(list, x);
+                if (list.length) { working += list.length; running++; }
+                return group(list, x);
             }).join('');
+            const away = this.state.shifts.filter(x => x.isOff).flatMap(x => emps.filter(e => shiftOf(e) === x.id).map(e => ({ e, x })));
+            filled += away.length;
+            const base = this.state.shifts.find(x => x.isOff && !x.absence) || { color: '#eeeeee', textColor: '#444444' };
+            const leaveStyle = `background:${esc(base.color)};color:${esc(base.textColor)}`;
+            const leave = away.length ? `<div class="grp"><span class="crew-shift" style="${leaveStyle}"><b>Libur</b><small>${away.length} orang</small></span>
+                  <div class="grp-names">${away.map(({ e, x }) => person(e, leaveStyle, x)).join('')}</div></div>` : '';
+            const rows = work + leave;
             const missing = emps.filter(e => !this.state.shifts.some(x => x.id === shiftOf(e)));
             const empty = missing.length ? group(missing, null) : '';
             const body = upcoming && !filled
@@ -2406,6 +2413,9 @@ body.role-viewer .sh-item button,body.role-viewer .sh-add{display:none}
 .grp-person .crew-status{flex:none}
 .grp-none{font-size:11px;color:#777}
 .today-card.upcoming .grp{opacity:.6}
+.crew-status.izin{background:#fff0b8;color:#7a5a00}
+.crew-status.cuti{background:#dcebff;color:#1d4e89}
+.crew-status.sakit{background:#ffdfe8;color:#a12a55}
 .team{background:#fff;border:1px solid #eee8d9;border-radius:18px;padding:14px;margin-top:12px;font-size:13px}
 .team h3{font-weight:700;margin-bottom:6px}
 .team-row{display:flex;flex-wrap:wrap;align-items:center;gap:7px;padding:10px 0;border-top:1px solid #eee}
