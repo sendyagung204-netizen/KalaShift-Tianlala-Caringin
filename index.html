@@ -973,7 +973,7 @@ ${action('pn-reset', 'triangle-alert', 'confirmResetAllData', 'Reset Seluruh Dat
                 <div><h2 class="hi">${greeting}, ${this.escapeHtml(this.userName || 'Editor')} 👋</h2><p>Berikut ringkasan jadwal ${this.escapeHtml(this.state.outletName)}.</p></div>
                 <div class="dashboard-date"><i data-lucide="calendar-days" class="w-5 h-5" style="color:#d6a900;flex:none"></i><span>${DAYS_ID[dateObj.getDay()]},<br>${dateObj.getDate()} ${MONTHS_ID[dateObj.getMonth()].slice(0,3)}</span></div>
               </div>
-              <div class="dash-section-head"><h3>Jadwal Besok <small>· ${DAYS_ID[next.getDay()]}, ${next.getDate()} ${MONTHS_ID[next.getMonth()].slice(0, 3)} ${next.getFullYear()}</small></h3></div>
+              <div class="dash-section-head"><h3>Jadwal Besok</h3></div>
               ${this.renderShiftCards(tomorrow, true)}
               <div class="dash-section-head"><h3>Jadwal Hari Ini</h3><button class="dash-link" onclick="app.switchTab('schedule')">Lihat Semua <i data-lucide="chevron-right" class="inline w-4 h-4"></i></button></div>
               ${this.renderShiftCards(today, false)}
@@ -1031,28 +1031,29 @@ ${action('pn-reset', 'triangle-alert', 'confirmResetAllData', 'Reset Seluruh Dat
             const emps = this.getSortedEmployees();
             const shiftOf = e => (this.state.schedule[e.id] || {})[date];
             const note = (this.state.dayNotes[date] || '').trim();
-            const row = (emp, x) => {
-                const style = x ? `background:${esc(x.color)};color:${esc(x.textColor)}` : 'background:#f1f1f1;color:#777';
-                const time = x && !x.isOff ? `<small>${esc(this.formatShiftTimeDot(x.start))} - ${esc(this.formatShiftTimeDot(x.end))}</small>` : '';
-                const box = `<span class="crew-shift" style="${style}"><b>${x ? esc(x.name) : '-'}</b>${time}</span>`;
-                if (!emp) return `<div class="crew-row">${box}<span></span><span class="crew-info"><small>Belum ada orang di shift ini.</small></span><span></span></div>`;
+            const person = (emp, style, x) => {
+                const [cls, status] = !x ? ['none', 'Belum diisi'] : x.absence ? ['off', x.name] : x.isOff ? ['off', 'Libur'] : ['on', upcoming ? 'Terjadwal' : 'Masuk'];
                 const words = String(emp.name || '').trim().split(/\s+/);
                 const initials = words.length > 1 ? words[0][0] + words[1][0] : String(emp.name || '').slice(0, 2);
-                const [cls, status] = !x ? ['none', 'Belum diisi'] : x.absence ? ['off', x.name] : x.isOff ? ['off', 'Libur'] : ['on', upcoming ? 'Terjadwal' : 'Masuk'];
-                return `<button type="button" class="crew-row" onclick="app.openEmployeeScheduleModal('${emp.id}')">${box}
+                return `<button type="button" class="grp-person" onclick="app.openEmployeeScheduleModal('${emp.id}')">
                   <span class="crew-avatar" style="${style}">${esc(initials.toUpperCase())}</span>
-                  <span class="crew-info"><b>${esc(this.widgetName(emp.name))}</b><small>${esc(emp.role || 'Staff')}</small></span>
-                  <span class="crew-status ${cls}">${esc(status)}</span></button>`;
+                  <span class="crew-info"><b>${esc(this.widgetName(emp.name))}</b><small>${esc(emp.role || 'Staff')}</small></span><span class="crew-status ${cls}">${esc(status)}</span></button>`;
+            };
+            const group = (list, x) => {
+                const style = x ? `background:${esc(x.color)};color:${esc(x.textColor)}` : 'background:#f1f1f1;color:#777';
+                const time = x && !x.isOff ? `<small>${esc(this.formatShiftTimeDot(x.start))} - ${esc(this.formatShiftTimeDot(x.end))}</small>` : '';
+                return `<div class="grp"><span class="crew-shift" style="${style}"><b>${x ? esc(x.name) : 'Belum diisi'}</b>${time}<small>${list.length} orang</small></span>
+                  <div class="grp-names">${list.map(e => person(e, style, x)).join('') || '<span class="grp-none">Belum ada orang di shift ini.</span>'}</div></div>`;
             };
             let filled = 0, working = 0, running = 0;
             const rows = this.state.shifts.map(x => {
                 const list = emps.filter(e => shiftOf(e) === x.id);
                 filled += list.length;
                 if (!x.isOff && list.length) { working += list.length; running++; }
-                if (!list.length) return x.absence ? '' : row(null, x);
-                return list.map(e => row(e, x)).join('');
+                return !list.length && x.absence ? '' : group(list, x);
             }).join('');
-            const empty = emps.filter(e => !this.state.shifts.some(x => x.id === shiftOf(e))).map(e => row(e, null)).join('');
+            const missing = emps.filter(e => !this.state.shifts.some(x => x.id === shiftOf(e)));
+            const empty = missing.length ? group(missing, null) : '';
             const body = upcoming && !filled
                 ? '<div class="py-6 text-center text-sm text-gray-500">Jadwal besok belum diisi. Santai, nanti muncul di sini ya.</div>'
                 : rows + empty;
@@ -2396,6 +2397,15 @@ body.role-viewer .sh-item button,body.role-viewer .sh-add{display:none}
 .sc-note{font-size:12px;color:#666;margin:0 4px}
 .today-card.upcoming .crew-row{opacity:.6}
 .today-card.upcoming .today-card-head{opacity:.75}
+.grp{display:grid;grid-template-columns:88px minmax(0,1fr);gap:12px;align-items:stretch;padding:10px 0;border-bottom:1px solid #eee}
+.grp .crew-shift{justify-content:center}
+.grp-names{display:flex;flex-direction:column;justify-content:center;gap:8px;min-width:0}
+.grp-person{display:flex;align-items:center;gap:10px;text-align:left;border:0;background:transparent;padding:0;min-height:42px}
+.grp-person .crew-avatar{flex:none}
+.grp-person .crew-info{flex:1}
+.grp-person .crew-status{flex:none}
+.grp-none{font-size:11px;color:#777}
+.today-card.upcoming .grp{opacity:.6}
 .team{background:#fff;border:1px solid #eee8d9;border-radius:18px;padding:14px;margin-top:12px;font-size:13px}
 .team h3{font-weight:700;margin-bottom:6px}
 .team-row{display:flex;flex-wrap:wrap;align-items:center;gap:7px;padding:10px 0;border-top:1px solid #eee}
