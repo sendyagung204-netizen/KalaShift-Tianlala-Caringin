@@ -783,7 +783,11 @@ const row = ([id, label, desc, icon, tone]) => `<button onclick="app.switchTab('
 <span class="set-icon ${tone}"><i data-lucide="${icon}"></i></span>
 <span class="set-text"><b>${label}</b><small>${this.escapeHtml(desc)}</small></span>
 <i data-lucide="chevron-right" class="set-go"></i></button>`;
-const group = (title, rows) => `<p class="log-day">${title}</p><div class="set-group">${rows.map(row).join('')}</div>`;
+const accordion = ([, label, desc, icon, tone]) => `<div class="drawer sh-drawer ${this.shiftOpen ? 'open' : ''}"><button type="button" class="set-row" aria-expanded="${Boolean(this.shiftOpen)}" onclick="app.toggleShifts(this)">
+<span class="set-icon ${tone}"><i data-lucide="${icon}"></i></span><span class="set-text"><b>${label}</b><small>${this.escapeHtml(desc)}</small></span>
+<span class="head-arrow"><i data-lucide="chevron-right" class="set-go"></i></span></button>
+<div class="drawer-body"><div class="drawer-list" id="shift-panel">${this.shiftPanel()}</div></div></div>`;
+const group = (title, rows) => `<p class="log-day">${title}</p><div class="set-group">${rows.map(r => r[0] === 'shifts' ? accordion(r) : row(r)).join('')}</div>`;
 return `<div class="dashboard-page set-page">
 <h2 class="wk-title">Pengaturan</h2>
 <p class="wk-sub">Kelola akun, preferensi, dan data jadwal dalam satu tempat.</p>
@@ -797,6 +801,54 @@ ${group('2. Master Data', [
 ['shifts', 'Jenis Shift', `${this.state.shifts.length} jenis shift aktif`, 'sliders-horizontal', 'orange'],
 ['export', 'Ekspor Data', 'Excel, PDF, CSV & JSON', 'file-output', 'pink']])}
 </div>`;
+}
+
+toggleShifts(button) {
+this.shiftOpen = !this.shiftOpen;
+button.parentElement.classList.toggle('open', this.shiftOpen);
+button.setAttribute('aria-expanded', this.shiftOpen);
+}
+
+shiftPanel() {
+const esc = v => this.escapeHtml(v ?? ''), shifts = this.state.shifts, editing = this.shiftForm;
+if (editing) {
+const x = shifts.find(i => i.id === editing) || { name: '', start: '18:00', end: '23:00', color: '#E6DEF8', minStaff: 1, isOff: false };
+const time = v => /^\d{2}:\d{2}/.test(v) ? v : '';
+return `<div class="sh-form"><b>${editing === 'new' ? 'Tambah Shift' : 'Edit Shift'}</b>
+<label>Nama Shift<input id="sh-name" type="text" value="${esc(x.name)}" placeholder="Contoh: Malam"></label>
+<div class="of-two"><label>Jam Mulai<input id="sh-start" type="time" value="${time(x.start)}"></label><label>Jam Selesai<input id="sh-end" type="time" value="${time(x.end)}"></label></div>
+<div class="of-two"><label>Warna Sel<input id="sh-color" type="color" value="${esc(x.color)}"></label><label>Min. Staff/Hari<input id="sh-min" type="number" min="0" max="50" value="${Number(x.minStaff) || 0}"></label></div>
+<label class="sh-check"><input id="sh-off" type="checkbox" ${x.isOff ? 'checked' : ''}> Tandai sebagai Hari Libur</label>
+<div class="of-two"><button type="button" onclick="app.openShiftForm(null)">Batal</button><button type="button" class="primary" onclick="app.saveShiftForm()">Simpan</button></div></div>`;
+}
+const rows = shifts.map(x => `<div class="sh-item"><i style="background:${esc(x.color)}"></i>
+<span class="set-text"><b>${esc(x.name)}</b><small>${x.isOff ? 'Tidak masuk kerja' : `${esc(String(x.start).replace(':', '.'))} - ${esc(String(x.end).replace(':', '.'))}`}</small></span>
+<button type="button" aria-label="Edit ${esc(x.name)}" onclick="app.openShiftForm('${x.id}')"><i data-lucide="pencil"></i></button>
+${shifts.length > 2 && !x.absence ? `<button type="button" class="del" aria-label="Hapus ${esc(x.name)}" onclick="app.deleteShift('${x.id}')"><i data-lucide="trash-2"></i></button>` : ''}</div>`).join('');
+return `${rows || '<p class="em-empty">Belum ada shift. Yuk, tambahkan yang pertama.</p>'}<button type="button" class="sh-add" onclick="app.openShiftForm('new')">+ Tambah Shift</button>`;
+}
+
+openShiftForm(id) {
+this.shiftForm = id;
+document.getElementById('shift-panel').innerHTML = this.shiftPanel();
+window.lucide?.createIcons();
+}
+
+saveShiftForm() {
+const val = id => document.getElementById(id).value.trim();
+const name = val('sh-name'), isOff = document.getElementById('sh-off').checked;
+if (!name) return this.showToast('Nama shift wajib diisi', 'error');
+if (!isOff && (!val('sh-start') || !val('sh-end'))) return this.showToast('Jam mulai dan selesai wajib diisi', 'error');
+const data = { name, start: isOff ? '-' : val('sh-start'), end: isOff ? '-' : val('sh-end'), color: val('sh-color'), minStaff: Math.max(0, parseInt(val('sh-min')) || 0), isOff };
+const id = this.shiftForm, found = this.state.shifts.find(x => x.id === id);
+if (id !== 'new' && !found) return this.openShiftForm(null);
+this.pushUndo();
+if (found) Object.assign(found, data);
+else this.state.shifts.push({ id: 'SH-' + Date.now().toString(36), code: name, textColor: '#1E293B', ...data });
+this.shiftForm = null;
+this.logActivity('Sistem', found ? 'Pengaturan shift disimpan' : 'Shift ditambahkan', 'Shift ' + name);
+this.render();
+this.showToast('Shift disimpan', 'success');
 }
 
 renderOutletRules() {
@@ -2260,6 +2312,24 @@ body.role-viewer .pn-danger,body.role-editor .pn-danger{display:none}
 #modal-content input.em-switch:checked{background:#f7c928!important}
 .em-switch::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;transition:left .2s}
 .em-switch:checked::after{left:23px}
+.sh-drawer{margin:0!important;border:0!important;border-radius:0!important;box-shadow:none;border-top:1px solid #f3eee0!important}
+.sh-drawer.open>.set-row{background:#f3f0ff}
+.sh-drawer .head-arrow svg{transition:transform .3s}
+.sh-item{display:flex;align-items:center;gap:10px;padding:10px 12px;border-top:1px solid #f3eee0}
+.sh-item>i{width:14px;height:14px;border-radius:50%;flex:none;border:1px solid rgba(0,0,0,.15)}
+.sh-item button{width:40px;height:40px;display:grid;place-items:center;border:0;border-radius:12px;background:#f6f3e8;flex:none}
+.sh-item button.del{background:#ffe4e4;color:#c62828}
+.sh-item svg,.sh-form svg{width:17px;height:17px}
+.sh-add{display:block;width:calc(100% - 24px);margin:10px 12px 14px;min-height:46px;border-radius:16px;border:2px dashed #f1d36a;background:#fffaf0;font-size:13px;font-weight:700}
+.sh-form{padding:13px;border-top:1px solid #f3eee0;box-sizing:border-box}
+.sh-form *{box-sizing:border-box}
+.sh-form label{display:block;font-size:11px;font-weight:600;color:#666;margin-top:10px;min-width:0}
+.sh-form input:not([type=checkbox]){display:block;width:100%;min-width:0;min-height:46px;margin-top:4px;padding:8px 11px;font-size:16px;border:1px solid #e8dfc4;border-radius:13px;background:#fffdf6;color:#171717}
+.sh-form label.sh-check{display:flex;align-items:center;gap:9px}
+.sh-check input{width:22px;height:22px;accent-color:#171717}
+.sh-form button{min-height:46px;margin-top:12px;border-radius:14px;border:1px solid #eee8d9;background:#fff;font-size:13px;font-weight:700}
+.sh-form button.primary{background:#171717;color:#fff}
+body.role-viewer .sh-item button,body.role-viewer .sh-add{display:none}
 .team{background:#fff;border:1px solid #eee8d9;border-radius:18px;padding:14px;margin-top:12px;font-size:13px}
 .team h3{font-weight:700;margin-bottom:6px}
 .team-row{display:flex;flex-wrap:wrap;align-items:center;gap:7px;padding:10px 0;border-top:1px solid #eee}
@@ -2369,7 +2439,7 @@ async function start() {
             return original.apply(app, args);
         };
     });
-    guard(['setUiPref', 'updateCell', 'autoGenerateSchedule', 'updateMeta', 'updatePref', 'updateShift', 'updateDayNote', 'confirmAddEmployee', 'confirmEditEmployee', 'deleteEmployee', 'confirmAddShift', 'deleteShift', 'saveToHistory', 'loadFromHistory', 'duplicateHistory', 'deleteHistory', 'undo', 'redo', 'confirmClearSchedule', 'clearSchedule'],
+    guard(['setUiPref', 'saveShiftForm', 'updateCell', 'autoGenerateSchedule', 'updateMeta', 'updatePref', 'updateShift', 'updateDayNote', 'confirmAddEmployee', 'confirmEditEmployee', 'deleteEmployee', 'confirmAddShift', 'deleteShift', 'saveToHistory', 'loadFromHistory', 'duplicateHistory', 'deleteHistory', 'undo', 'redo', 'confirmClearSchedule', 'clearSchedule'],
         () => role === 'owner' || role === 'editor', 'Akun Anda hanya bisa melihat');
     guard(['confirmResetAllData', 'resetAllData', 'confirmClearHistory', 'clearHistory', 'clearActivity', 'exportJSONBackup', 'handleJsonImport'],
         () => role === 'owner', 'Hanya pemilik yang bisa melakukan ini');
@@ -2381,7 +2451,7 @@ async function start() {
 
     const panel = () => {
         $('team-panel')?.remove();
-        if (app.currentTab !== 'settings') teamOpen = false;
+        if (app.currentTab !== 'settings') { teamOpen = false; app.shiftOpen = false; app.shiftForm = null; }
         if (app.currentTab !== 'settings' || !role) return;
         const box = el('div'); box.id = 'team-panel';
         const div = (cls, parent, text) => { const x = el('div', text, parent); x.className = cls; return x; };
