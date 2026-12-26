@@ -796,36 +796,38 @@ ${group('2. Master Data', [
 }
 
 renderOutletRules() {
-            return `
-            <div class="space-y-5 max-w-3xl">
-            <div>
-            <h2 class="text-2xl font-bold text-navy tracking-tight">Profil Outlet & Aturan Jadwal</h2>
-            <p class="text-sm text-slate-500">Atur identitas outlet, periode jadwal, dan batas kerja beruntun untuk auto-generate.</p>
-            </div>
-            <div class="bg-white rounded-2xl border border-beige shadow-card p-5 grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div class="sm:col-span-2">
-            <label class="block text-xs font-semibold text-navy mb-1.5">Nama Outlet / Perusahaan</label>
-            <input type="text" value="${this.escapeHtml(this.state.outletName)}" onchange="app.updateMeta('outletName', this.value)" class="w-full px-3.5 py-2.5 rounded-xl border border-beige bg-warmwhite text-sm">
-            </div>
-            <div>
-            <label class="block text-xs font-semibold text-navy mb-1.5">Tanggal Mulai Periode</label>
-            <input type="date" value="${this.state.startDate}" onchange="app.updateMeta('startDate', this.value)" class="w-full px-3.5 py-2.5 rounded-xl border border-beige bg-warmwhite text-sm">
-            </div>
-            <div>
-            <label class="block text-xs font-semibold text-navy mb-1.5">Tanggal Selesai Periode</label>
-            <input type="date" value="${this.state.endDate}" onchange="app.updateMeta('endDate', this.value)" class="w-full px-3.5 py-2.5 rounded-xl border border-beige bg-warmwhite text-sm">
-            </div>
-            <div class="sm:col-span-2">
-            <label class="block text-xs font-semibold text-navy mb-1.5">Maks. Hari Kerja Berturut-turut</label>
-            <input type="number" min="1" max="14" value="${this.state.maxConsecutiveWorkDays}" onchange="app.updateMeta('maxConsecutiveWorkDays', parseInt(this.value) || 5)" class="w-full px-3.5 py-2.5 rounded-xl border border-beige bg-warmwhite text-sm">
-            <p class="text-[11px] text-slate-400 mt-1">Aturan jeda minimal antar-shift tetap 11 jam saat generate otomatis.</p>
-            </div>
-            </div>
-            </div>
-            `;
-        }
+const st = this.state, esc = v => this.escapeHtml(v ?? '');
+const step = st.prefs?.showSeconds === false ? 60 : 1;
+const field = (label, icon, control) => `<label class="of-field"><span>${label}</span><div class="of-box"><i data-lucide="${icon}"></i>${control}</div></label>`;
+const input = (key, type, extra = '') => `<input type="${type}" value="${esc(st[key])}" ${extra} onchange="app.updateMeta('${key}', this.value)">`;
+const rule = (icon, tone, title, desc, control) => `<div class="of-rule"><span class="set-icon ${tone}"><i data-lucide="${icon}"></i></span><div class="set-text"><b>${title}</b><small>${desc}</small></div>${control}</div>`;
+const stepper = (key, value, max, label) => `<div class="of-step"><button type="button" aria-label="Kurangi ${label}" ${value <= 1 ? 'disabled' : ''} onclick="app.updateMeta('${key}', ${Math.max(1, value - 1)})">−</button><b>${value}</b><button type="button" aria-label="Tambah ${label}" ${value >= max ? 'disabled' : ''} onclick="app.updateMeta('${key}', ${Math.min(max, value + 1)})">+</button></div>`;
+const toggle = (key, on, label) => `<button type="button" role="switch" aria-checked="${on}" aria-label="${label}" class="of-switch ${on ? 'on' : ''}" onclick="app.updateMeta('${key}', ${!on})"></button>`;
+return `<div class="of-page">
+<h2>Profil Outlet &amp; Aturan Jadwal</h2>
+<p>Atur identitas outlet dan aturan umum jadwal. Perubahan tersimpan otomatis.</p>
+<p class="log-day">Profil Outlet</p>
+<div class="of-card of-pad">
+${field('Nama Outlet', 'store', input('outletName', 'text'))}
+${field('Alamat', 'map-pin', `<textarea rows="2" onchange="app.updateMeta('address', this.value)">${esc(st.address)}</textarea>`)}
+${field('Nomor Telepon', 'phone', input('phone', 'tel'))}
+<p class="of-label">Jam Operasional</p>
+<div class="of-two">${field('Buka', 'clock-3', input('openTime', 'time', `step="${step}"`))}${field('Tutup', 'clock-3', input('closeTime', 'time', `step="${step}"`))}</div>
+</div>
+<p class="log-day">Aturan Jadwal</p>
+<div class="of-card">
+<div class="of-pad of-two">${field('Tanggal Mulai', 'calendar-days', input('startDate', 'date'))}${field('Tanggal Selesai', 'calendar-days', input('endDate', 'date'))}</div>
+${rule('repeat', 'violet', 'Maks. Hari Kerja Beruntun', 'Belum dipakai Generate', stepper('maxConsecutiveWorkDays', Number(st.maxConsecutiveWorkDays) || 5, 14, 'hari'))}
+${rule('users', 'yellow', 'Minimal Crew per Shift', 'Jumlah orang minimal', stepper('minCrew', Number(st.minCrew) || 1, 30, 'crew'))}
+${rule('timer', 'blue', 'Maks. Jam Kerja per Minggu', 'Satuan jam', stepper('maxWeeklyHours', Number(st.maxWeeklyHours) || 40, 84, 'jam'))}
+${rule('calendar-off', 'green', 'Hari Libur Mingguan', 'Crew mendapat libur tiap minggu', toggle('weeklyOffEnabled', st.weeklyOffEnabled !== false, 'Hari Libur Mingguan'))}
+${rule('hourglass', 'orange', 'Izinkan Lembur', 'Crew boleh bekerja lembur', toggle('overtimeAllowed', st.overtimeAllowed === true, 'Izinkan Lembur'))}
+</div>
+<p class="of-note">Minimal crew, jam per minggu, libur mingguan, dan lembur baru disimpan, belum memengaruhi hitungan jadwal.</p>
+</div>`;
+}
 
-        renderDisplayPrefs() {
+renderDisplayPrefs() {
             const prefs = this.state.prefs || {};
             const selectedNote = this.state.dayNotes[this.recapDate] || '';
             return `
@@ -2086,7 +2088,7 @@ const o = document.getElementById('modal-overlay'); o.classList.add('hidden'); o
     wrap('deleteShift', function (id, ok) { return ok && ['Sistem', 'Shift dihapus', shift(this, id)]; });
     wrap('updateShift', function (id) { return ['Sistem', 'Pengaturan shift disimpan', 'Shift ' + shift(this, id)]; });
     wrap('confirmAddShift', function () { const n = document.getElementById('new-shift-name').value.trim(); return n && ['Sistem', 'Shift ditambahkan', n]; });
-    wrap('updateMeta', function (key, value) { return ['Sistem', 'Aturan jadwal diubah', `${({ outletName: 'Nama outlet', startDate: 'Mulai periode', endDate: 'Selesai periode', maxConsecutiveWorkDays: 'Maks. hari beruntun' })[key] || key}: ${value}`]; });
+    wrap('updateMeta', function (key, value) { return ['Sistem', 'Aturan jadwal diubah', `${({ outletName: 'Nama outlet', startDate: 'Mulai periode', endDate: 'Selesai periode', maxConsecutiveWorkDays: 'Maks. hari beruntun', address: 'Alamat', phone: 'Nomor telepon', openTime: 'Jam buka', closeTime: 'Jam tutup', minCrew: 'Minimal crew', maxWeeklyHours: 'Maks. jam per minggu', weeklyOffEnabled: 'Libur mingguan', overtimeAllowed: 'Lembur' })[key] || key}: ${value}`]; });
 })();
 
 // Jenis tidak masuk: Izin, Cuti, Sakit
@@ -2189,6 +2191,27 @@ window.app = new SmartShiftApp();
 .drawer-head .head-arrow{border:0}
 .drawer.open .head-arrow svg{transform:rotate(90deg)!important}
 .drawer-list .team{border:0;border-radius:0;margin:0;border-bottom:1px solid #eee}
+.of-page{padding-bottom:calc(110px + env(safe-area-inset-bottom,0px))}
+.of-card{background:#fff;border:1px solid #f1ead8;border-radius:24px;overflow:hidden;box-shadow:0 4px 14px rgba(0,0,0,.03)}
+.of-pad{padding:14px}
+.of-field{display:block;min-width:0;margin-bottom:10px}
+.of-field>span,.of-label{display:block;font-size:11px;font-weight:600;color:#666;margin-bottom:4px}
+.of-box{overflow:hidden;display:flex;align-items:center;gap:8px;background:#fffdf6;border:1px solid #e8dfc4;border-radius:13px;padding-left:11px}
+.of-box svg{width:17px;height:17px;flex:none;color:#8a7a3c}
+.sub-page .of-page .of-box input:not([type=checkbox]):not([type=color]):not([type=file]),.sub-page .of-page .of-box textarea{min-height:46px;border-radius:0!important;flex:1;width:100%;min-width:0;border:0!important;background:transparent!important;font-size:16px!important;padding:10px 8px 10px 0;resize:vertical}
+.of-two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.of-two .of-field{margin-bottom:0}
+.of-rule{display:flex;align-items:center;gap:10px;padding:12px;border-top:1px solid #f3eee0}
+.of-rule .set-icon{width:40px;height:40px}
+.of-step{display:flex;align-items:center;background:#fffdf6;border:1px solid #e8dfc4;border-radius:13px;flex:none}
+.sub-page .of-step button:not(.back-btn){border:0;background:transparent;min-width:34px;min-height:40px;font-size:18px}
+.of-step button:disabled{opacity:.3}
+.of-step b{min-width:26px;text-align:center;font-size:14px}
+.sub-page button.of-switch:not(.back-btn){position:relative;width:50px;min-width:50px;height:30px;min-height:30px;border-radius:99px;border:0;background:#ddd;flex:none}
+.of-switch::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:left .2s}
+.sub-page button.of-switch.on:not(.back-btn){background:#f7c928}
+.of-switch.on::after{left:23px}
+.of-note{font-size:11px;color:#777;margin:9px 4px!important}
 .team{background:#fff;border:1px solid #eee8d9;border-radius:18px;padding:14px;margin-top:12px;font-size:13px}
 .team h3{font-weight:700;margin-bottom:6px}
 .team-row{display:flex;flex-wrap:wrap;align-items:center;gap:7px;padding:10px 0;border-top:1px solid #eee}
