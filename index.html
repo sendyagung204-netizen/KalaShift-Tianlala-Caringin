@@ -712,6 +712,7 @@
             }
 
             switchTab(tabId) {
+if (tabId === 'dashboard') { this.pagerPage = 0; this.pagerPause = 0; }
                 this.currentTab = tabId;
                 const activeItem = this.getNavItems().find(i => i.id === tabId);
                 // Header brand remains fixed; settings opens from the gear button.
@@ -968,15 +969,12 @@ ${action('pn-reset', 'triangle-alert', 'confirmResetAllData', 'Reset Seluruh Dat
             const next = new Date(today + 'T00:00:00'); next.setDate(next.getDate() + 1);
             const tomorrow = toISO(next);
             return `
-            <div class="dashboard-page fade-in">
+            <div class="dashboard-page dash-home fade-in">
               <div class="dashboard-heading">
                 <div><h2 class="hi">${greeting}, ${this.escapeHtml(this.userName || 'Editor')} 👋</h2><p>Berikut ringkasan jadwal ${this.escapeHtml(this.state.outletName)}.</p></div>
                 <div class="dashboard-date"><i data-lucide="calendar-days" class="w-5 h-5" style="color:#d6a900;flex:none"></i><span>${DAYS_ID[dateObj.getDay()]},<br>${dateObj.getDate()} ${MONTHS_ID[dateObj.getMonth()].slice(0,3)}</span></div>
               </div>
-              <div class="dash-section-head"><h3>Jadwal Besok</h3></div>
-              ${this.renderShiftCards(tomorrow, true)}
-              <div class="dash-section-head"><h3>Jadwal Hari Ini</h3><button class="dash-link" onclick="app.switchTab('schedule')">Lihat Semua <i data-lucide="chevron-right" class="inline w-4 h-4"></i></button></div>
-              ${this.renderShiftCards(today, false)}
+              ${this.renderPager(today, tomorrow)}
               <div class="dash-stats">
                 <div class="dash-stat"><div class="dash-stat-icon"><i data-lucide="users"></i></div><div class="dash-stat-value">${stats.totalCrew}</div><div class="dash-stat-label">Total Crew</div></div>
                 <div class="dash-stat"><div class="dash-stat-icon"><i data-lucide="calendar-check"></i></div><div class="dash-stat-value">${stats.activeShifts}</div><div class="dash-stat-label">Shift Aktif</div></div>
@@ -1026,6 +1024,53 @@ ${action('pn-reset', 'triangle-alert', 'confirmResetAllData', 'Reset Seluruh Dat
             return `<div class="next-shift-card"><div class="min-w-0"><div class="next-shift-label">SHIFT BERIKUTNYA</div><div class="next-shift-name">${this.escapeHtml(next.shift.name)} · ${this.escapeHtml(next.shift.start)}</div><div class="next-shift-meta">${next.members.map(e => this.escapeHtml(this.widgetName(e.name))).join(', ')}</div></div><button class="next-shift-action" onclick="app.switchTab('schedule')">Lihat →</button></div>`;
         }
 
+        renderPager(today, tomorrow) {
+            setTimeout(() => this.initPager());
+            const page = this.pagerPage || 0;
+            return `<div class="pg">
+              <div class="pg-bar">
+                <div class="pg-tabs">${['Hari Ini', 'Besok'].map((t, i) => `<button type="button" class="${i === page ? 'on' : ''}" onclick="app.showPage(${i}, true)">${t}</button>`).join('')}</div>
+                <button class="dash-link" onclick="app.switchTab('schedule')">Lihat Semua <i data-lucide="chevron-right" class="inline w-4 h-4"></i></button>
+              </div>
+              <div class="pg-track">${this.renderShiftCards(today, false)}${this.renderShiftCards(tomorrow, true)}</div>
+              <div class="pg-dots">${[0, 1].map(i => `<i class="${i === page ? 'on' : ''}"></i>`).join('')}</div>
+            </div>`;
+        }
+
+        markPage(i) {
+            this.pagerPage = i;
+            document.querySelectorAll('.pg-tabs button, .pg-dots i').forEach(x => {
+                x.classList.toggle('on', [...x.parentElement.children].indexOf(x) === i);
+            });
+        }
+
+        showPage(i, manual) {
+            const track = document.querySelector('.pg-track');
+            if (!track) return;
+            if (manual) this.pagerPause = Date.now() + 15000;
+            this.markPage(i);
+            track.scrollTo({ left: i * (track.clientWidth + 12), behavior: 'smooth' });
+        }
+
+        initPager() {
+            const track = document.querySelector('.pg-track');
+            if (!track || track.dataset.ready) return;
+            track.dataset.ready = '1';
+            const width = () => track.clientWidth + 12;
+            track.scrollLeft = (this.pagerPage || 0) * width();
+            const pause = () => { this.pagerPause = Date.now() + 15000; };
+            ['pointerdown', 'touchstart', 'touchend', 'wheel'].forEach(n => track.addEventListener(n, pause, { passive: true }));
+            track.addEventListener('scroll', () => {
+                const i = Math.round(track.scrollLeft / width());
+                if (Date.now() < (this.pagerPause || 0) && i !== this.pagerPage) this.markPage(i);
+            }, { passive: true });
+            clearInterval(this.pagerTimer);
+            this.pagerTimer = setInterval(() => {
+                if (!track.isConnected) return clearInterval(this.pagerTimer);
+                if (Date.now() >= (this.pagerPause || 0)) this.showPage(this.pagerPage ? 0 : 1);
+            }, 6000);
+        }
+
         renderShiftCards(date, upcoming) {
             const esc = v => this.escapeHtml(v);
             const emps = this.getSortedEmployees();
@@ -1067,7 +1112,7 @@ ${action('pn-reset', 'triangle-alert', 'confirmResetAllData', 'Reset Seluruh Dat
             const day = upcoming ? shiftDate(date) : this.formatDateIndo(date);
             function shiftDate(iso) { const d = new Date(iso + 'T00:00:00'); return `${d.getDate()} ${MONTHS_ID[d.getMonth()]} ${d.getFullYear()}`; }
             return `<div class="today-card ${upcoming ? 'upcoming' : ''}">
-              <div class="today-card-head"><strong><i data-lucide="clock" class="inline w-4 h-4 mr-1" style="color:#f7c928"></i>${esc(this.state.outletName)}</strong><span>${day}</span></div>
+              <div class="today-card-head"><strong><i data-lucide="clock" class="inline w-4 h-4 mr-1" style="color:#f7c928"></i>Jadwal ${upcoming ? 'Besok' : 'Hari Ini'}<small class="pg-outlet">${esc(this.state.outletName)}</small></strong><span>${day}</span></div>
               ${body}
               ${note ? `<div class="px-2 pt-2 text-xs text-gray-600"><strong>Catatan:</strong> ${esc(note)}</div>` : ''}
               <div class="today-card-foot"><i data-lucide="calendar-check" class="inline w-4 h-4 mr-1"></i>${running} shift ${upcoming ? 'dijadwalkan besok' : 'berjalan hari ini'}, ${working} crew masuk</div>
@@ -2416,6 +2461,20 @@ body.role-viewer .sh-item button,body.role-viewer .sh-add{display:none}
 .crew-status.izin{background:#fff0b8;color:#7a5a00}
 .crew-status.cuti{background:#dcebff;color:#1d4e89}
 .crew-status.sakit{background:#ffdfe8;color:#a12a55}
+.dash-home{padding-bottom:calc(96px + env(safe-area-inset-bottom,0px))}
+.pg{margin-top:18px}
+.pg-bar{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+.pg-tabs{display:flex;gap:6px}
+.pg-tabs button{border:1px solid #eee8d9;background:#fff;color:#171717;border-radius:99px;min-height:38px;padding:7px 17px;font-size:13px;font-weight:700}
+.pg-tabs button.on{background:#171717;border-color:#171717;color:#fff}
+.pg-track{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}
+.pg-track::-webkit-scrollbar{display:none}
+.pg-track>.today-card{flex:0 0 100%;min-width:0;box-sizing:border-box;scroll-snap-align:start;display:flex;flex-direction:column;margin:0}
+.pg-track .today-card-foot{margin-top:auto}
+.pg-outlet{display:block;font-size:10px;font-weight:400;opacity:.7}
+.pg-dots{display:flex;justify-content:center;align-items:center;gap:7px;margin-top:10px}
+.pg-dots i{width:7px;height:7px;border-radius:99px;background:#d8d2c0;transition:width .3s}
+.pg-dots i.on{width:20px;background:#171717}
 .team{background:#fff;border:1px solid #eee8d9;border-radius:18px;padding:14px;margin-top:12px;font-size:13px}
 .team h3{font-weight:700;margin-bottom:6px}
 .team-row{display:flex;flex-wrap:wrap;align-items:center;gap:7px;padding:10px 0;border-top:1px solid #eee}
