@@ -2697,5 +2697,54 @@ async function start() {
 }
 window.addEventListener('DOMContentLoaded', () => start().catch(() => gate('Gagal memuat. Periksa internet lalu muat ulang halaman.')));
 </script>
+<script>
+// Tombol Kembali: tutup popup atau formulir dulu, lalu menu sebelumnya, lalu keluar
+window.addEventListener('DOMContentLoaded', () => {
+    const app = window.app, overlay = document.getElementById('modal-overlay');
+    const modal = () => !overlay.classList.contains('hidden');
+    const form = () => Boolean(app.shiftForm) && app.currentTab === 'settings';
+    let tabs = ['dashboard'], depth = 0, moving = false, timer = 0;
+    const wanted = () => tabs.length - 1 + (form() ? 1 : 0) + (modal() ? 1 : 0);
+    // samakan panjang riwayat browser dengan lapisan yang sedang terbuka
+    const sync = () => {
+        clearTimeout(timer);
+        timer = setTimeout(() => {
+            if (moving) return;
+            const target = wanted();
+            while (depth < target) history.pushState({ k: ++depth }, '');
+            if (depth > target) { moving = true; history.go(target - depth); }
+        });
+    };
+    const after = (name, fn) => {
+        const original = app[name];
+        app[name] = function (...args) { const result = original.apply(app, args); fn(...args); sync(); return result; };
+    };
+    after('switchTab', tab => {
+        const i = tabs.indexOf(tab);
+        if (i >= 0) tabs.length = i + 1; else tabs.push(tab); // tiap menu hanya sekali di riwayat
+    });
+    after('render', () => {});
+    after('openShiftForm', () => {});
+    new MutationObserver(sync).observe(overlay, { attributes: true, attributeFilter: ['class'] });
+
+    window.addEventListener('popstate', e => {
+        depth = e.state?.k || 0;
+        if (moving) { moving = false; return sync(); }
+        while (wanted() > depth) {
+            if (modal()) { app._pending = null; app.closeModal(); }
+            else if (form()) app.openShiftForm(null);
+            else {
+                tabs.pop();
+                app.switchTab(tabs[tabs.length - 1]);
+            }
+        }
+        sync();
+    });
+
+    // setelah muat ulang, buang sisa riwayat lama
+    const left = history.state?.k || 0;
+    if (left) { moving = true; history.go(-left); } else history.replaceState({ k: 0 }, '');
+});
+</script>
 </body>
 </html>
