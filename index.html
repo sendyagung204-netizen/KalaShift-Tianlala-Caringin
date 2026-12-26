@@ -1095,7 +1095,7 @@ ${action('pn-reset', 'triangle-alert', 'confirmResetAllData', 'Reset Seluruh Dat
                 const list = emps.filter(e => shiftOf(e) === x.id);
                 filled += list.length;
                 if (list.length) { working += list.length; running++; }
-                return group(list, x);
+                return list.length ? group(list, x) : '';
             }).join('');
             const away = this.state.shifts.filter(x => x.isOff).flatMap(x => emps.filter(e => shiftOf(e) === x.id).map(e => ({ e, x })));
             filled += away.length;
@@ -1108,7 +1108,7 @@ ${action('pn-reset', 'triangle-alert', 'confirmResetAllData', 'Reset Seluruh Dat
             const empty = missing.length ? group(missing, null) : '';
             const body = upcoming && !filled
                 ? '<div class="py-6 text-center text-sm text-gray-500">Jadwal besok belum diisi. Santai, nanti muncul di sini ya.</div>'
-                : rows + empty;
+                : rows + empty || '<div class="py-6 text-center text-sm text-gray-500">Belum ada crew yang dijadwalkan.</div>';
             const day = upcoming ? shiftDate(date) : this.formatDateIndo(date);
             function shiftDate(iso) { const d = new Date(iso + 'T00:00:00'); return `${d.getDate()} ${MONTHS_ID[d.getMonth()]} ${d.getFullYear()}`; }
             return `<div class="today-card ${upcoming ? 'upcoming' : ''}">
