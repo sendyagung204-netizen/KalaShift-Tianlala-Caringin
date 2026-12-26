@@ -1029,23 +1029,41 @@ ${action('pn-reset', 'triangle-alert', 'confirmResetAllData', 'Reset Seluruh Dat
         renderShiftCards(date, upcoming) {
             const esc = v => this.escapeHtml(v);
             const emps = this.getSortedEmployees();
-            const of = id => emps.filter(e => (this.state.schedule[e.id] || {})[date] === id);
-            const names = list => list.map(e => `<button type="button" onclick="app.openEmployeeScheduleModal('${e.id}')">${esc(this.widgetName(e.name))}</button>`).join('');
+            const shiftOf = e => (this.state.schedule[e.id] || {})[date];
             const note = (this.state.dayNotes[date] || '').trim();
-            const filled = this.state.shifts.some(x => of(x.id).length);
-            const time = v => esc(this.formatShiftTimeDot(v));
-            const cards = this.state.shifts.filter(x => !x.absence || of(x.id).length).map(x => {
-                const list = of(x.id);
-                return `<div class="sc" style="background:${esc(x.color)};color:${esc(x.textColor)}">
-                  <div class="sc-head"><b>${esc(x.name)}</b><span>${x.isOff ? '' : `${time(x.start)} - ${time(x.end)}`}</span><em>${list.length} orang</em></div>
-                  <div class="sc-names">${names(list) || '<small>Belum ada orang di shift ini.</small>'}</div>
-                </div>`;
+            const row = (emp, x) => {
+                const style = x ? `background:${esc(x.color)};color:${esc(x.textColor)}` : 'background:#f1f1f1;color:#777';
+                const time = x && !x.isOff ? `<small>${esc(this.formatShiftTimeDot(x.start))} - ${esc(this.formatShiftTimeDot(x.end))}</small>` : '';
+                const box = `<span class="crew-shift" style="${style}"><b>${x ? esc(x.name) : '-'}</b>${time}</span>`;
+                if (!emp) return `<div class="crew-row">${box}<span></span><span class="crew-info"><small>Belum ada orang di shift ini.</small></span><span></span></div>`;
+                const words = String(emp.name || '').trim().split(/\s+/);
+                const initials = words.length > 1 ? words[0][0] + words[1][0] : String(emp.name || '').slice(0, 2);
+                const [cls, status] = !x ? ['none', 'Belum diisi'] : x.absence ? ['off', x.name] : x.isOff ? ['off', 'Libur'] : ['on', upcoming ? 'Terjadwal' : 'Masuk'];
+                return `<button type="button" class="crew-row" onclick="app.openEmployeeScheduleModal('${emp.id}')">${box}
+                  <span class="crew-avatar" style="${style}">${esc(initials.toUpperCase())}</span>
+                  <span class="crew-info"><b>${esc(this.widgetName(emp.name))}</b><small>${esc(emp.role || 'Staff')}</small></span>
+                  <span class="crew-status ${cls}">${esc(status)}</span></button>`;
+            };
+            let filled = 0, working = 0, running = 0;
+            const rows = this.state.shifts.map(x => {
+                const list = emps.filter(e => shiftOf(e) === x.id);
+                filled += list.length;
+                if (!x.isOff && list.length) { working += list.length; running++; }
+                if (!list.length) return x.absence ? '' : row(null, x);
+                return list.map(e => row(e, x)).join('');
             }).join('');
-            const empty = emps.filter(e => !this.state.shifts.some(x => x.id === (this.state.schedule[e.id] || {})[date]));
+            const empty = emps.filter(e => !this.state.shifts.some(x => x.id === shiftOf(e))).map(e => row(e, null)).join('');
             const body = upcoming && !filled
-                ? '<div class="sc-none">Jadwal besok belum diisi. Santai, nanti muncul di sini ya.</div>'
-                : cards + (empty.length ? `<div class="sc-none">Belum diisi: <span class="sc-names">${names(empty)}</span></div>` : '');
-            return `<div class="sc-list ${upcoming ? 'next' : ''}">${body}${note ? `<p class="sc-note"><b>Catatan:</b> ${esc(note)}</p>` : ''}</div>`;
+                ? '<div class="py-6 text-center text-sm text-gray-500">Jadwal besok belum diisi. Santai, nanti muncul di sini ya.</div>'
+                : rows + empty;
+            const day = upcoming ? shiftDate(date) : this.formatDateIndo(date);
+            function shiftDate(iso) { const d = new Date(iso + 'T00:00:00'); return `${d.getDate()} ${MONTHS_ID[d.getMonth()]} ${d.getFullYear()}`; }
+            return `<div class="today-card ${upcoming ? 'upcoming' : ''}">
+              <div class="today-card-head"><strong><i data-lucide="clock" class="inline w-4 h-4 mr-1" style="color:#f7c928"></i>${esc(this.state.outletName)}</strong><span>${day}</span></div>
+              ${body}
+              ${note ? `<div class="px-2 pt-2 text-xs text-gray-600"><strong>Catatan:</strong> ${esc(note)}</div>` : ''}
+              <div class="today-card-foot"><i data-lucide="calendar-check" class="inline w-4 h-4 mr-1"></i>${running} shift ${upcoming ? 'dijadwalkan besok' : 'berjalan hari ini'}, ${working} crew masuk</div>
+            </div>`;
         }
 
         renderTodayScheduleWidgetSlide() {
@@ -2376,6 +2394,8 @@ body.role-viewer .sh-item button,body.role-viewer .sh-add{display:none}
 .sc-list.next .sc{opacity:.62;filter:saturate(.75)}
 .sc-none{background:#fff;border:1px dashed #e8dfc4;border-radius:18px;padding:13px;font-size:12px;color:#666}
 .sc-note{font-size:12px;color:#666;margin:0 4px}
+.today-card.upcoming .crew-row{opacity:.6}
+.today-card.upcoming .today-card-head{opacity:.75}
 .team{background:#fff;border:1px solid #eee8d9;border-radius:18px;padding:14px;margin-top:12px;font-size:13px}
 .team h3{font-weight:700;margin-bottom:6px}
 .team-row{display:flex;flex-wrap:wrap;align-items:center;gap:7px;padding:10px 0;border-top:1px solid #eee}
