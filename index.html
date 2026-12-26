@@ -775,70 +775,27 @@ if (['employees', 'shifts', 'export', 'outlet-rules', 'display-prefs', 'storage-
             }
 
             renderSettings() {
-                const masterItems = [{
-                    id: 'employees',
-                    label: 'Data Karyawan',
-                    desc: `${this.state.employees.length} crew terdaftar`,
-                    icon: 'users'
-            },
-                {
-                    id: 'shifts',
-                    label: 'Pengaturan Shift',
-                    desc: `${this.state.shifts.length} jenis shift aktif`,
-                    icon: 'sliders-horizontal'
-                },
-                {
-                    id: 'export',
-                    label: 'Ekspor & Backup',
-                    desc: 'Excel, PDF, CSV & JSON',
-                    icon: 'file-spreadsheet'
-                }];
-            const systemItems = [{
-                id: 'outlet-rules',
-                label: 'Profil Outlet & Aturan Jadwal',
-                desc: `${this.state.outletName} · Maks ${this.state.maxConsecutiveWorkDays} hari`,
-                icon: 'store'
-            },
-                {
-                    id: 'display-prefs',
-                    label: 'Format Tampilan & Jam',
-                    desc: `${this.state.prefs?.showSeconds === false ? 'HH:MM': 'HH:MM:SS'} · ${this.state.prefs?.widgetFirstName === false ? 'Nama Lengkap': 'Nama Depan'}`,
-                    icon: 'clock-3'
-                },
-                {
-                    id: 'storage-reset',
-                    label: 'Penyimpanan & Reset',
-                    desc: `${this.state.savedSchedules.length} arsip · Kelola data`,
-                    icon: 'hard-drive'
-                }];
+const row = ([id, label, desc, icon, tone]) => `<button onclick="app.switchTab('${id}')" class="set-row">
+<span class="set-icon ${tone}"><i data-lucide="${icon}"></i></span>
+<span class="set-text"><b>${label}</b><small>${this.escapeHtml(desc)}</small></span>
+<i data-lucide="chevron-right" class="set-go"></i></button>`;
+const group = (title, rows) => `<p class="log-day">${title}</p><div class="set-group">${rows.map(row).join('')}</div>`;
+return `<div class="dashboard-page set-page">
+<h2 class="wk-title">Pengaturan</h2>
+<p class="wk-sub">Kelola akun, preferensi, dan data jadwal dalam satu tempat.</p>
+<div id="settings-account"></div>
+${group('1. Preferensi &amp; Aturan', [
+['outlet-rules', 'Profil Outlet &amp; Aturan Jadwal', `${this.state.outletName} · Maks ${this.state.maxConsecutiveWorkDays} hari`, 'store', 'violet'],
+['display-prefs', 'Tampilan', 'Format jam &amp; nama'.replace('&amp;', '&'), 'monitor', 'green'],
+['storage-reset', 'Penyimpanan', `${this.state.savedSchedules.length} arsip · Kelola & reset data`, 'database', 'blue']])}
+${group('2. Master Data', [
+['employees', 'Data Karyawan', `${this.state.employees.length} crew terdaftar`, 'users', 'yellow'],
+['shifts', 'Jenis Shift', `${this.state.shifts.length} jenis shift aktif`, 'sliders-horizontal', 'orange'],
+['export', 'Ekspor Data', 'Excel, PDF, CSV & JSON', 'file-output', 'pink']])}
+</div>`;
+}
 
-            const renderCard = i => `
-            <button onclick="app.switchTab('${i.id}')" class="set-card">
-            <span class="log-icon"><i data-lucide="${i.icon}"></i></span>
-            <span class="log-text"><b>${i.label}</b><small>${this.escapeHtml(i.desc)}</small></span>
-            <i data-lucide="chevron-right" class="w-4 h-4 text-slate-400 shrink-0"></i>
-            </button>
-            `;
-
-            return `
-            <div class="dashboard-page space-y-5">
-            <div>
-            <h2 class="wk-title">Pengaturan</h2>
-            <p class="wk-sub">Kelola data utama, aturan outlet, preferensi tampilan, dan penyimpanan.</p>
-            </div>
-            <div class="space-y-2.5">
-            <p class="log-day">Master & Data</p>
-            ${masterItems.map(renderCard).join('')}
-            </div>
-            <div class="space-y-2.5">
-            <p class="log-day">Preferensi & Sistem</p>
-            ${systemItems.map(renderCard).join('')}
-            </div>
-            </div>
-            `;
-        }
-
-        renderOutletRules() {
+renderOutletRules() {
             return `
             <div class="space-y-5 max-w-3xl">
             <div>
@@ -874,7 +831,7 @@ if (['employees', 'shifts', 'export', 'outlet-rules', 'display-prefs', 'storage-
             return `
             <div class="space-y-5 max-w-3xl">
             <div>
-            <h2 class="text-2xl font-bold text-navy tracking-tight">Format Tampilan & Jam</h2>
+            <h2 class="text-2xl font-bold text-navy tracking-tight">Tampilan</h2>
             <p class="text-sm text-slate-500">Sesuaikan tampilan jam, nama crew di dashboard, catatan harian, dan rekap WhatsApp.</p>
             </div>
 
@@ -919,7 +876,7 @@ if (['employees', 'shifts', 'export', 'outlet-rules', 'display-prefs', 'storage-
             return `
             <div class="space-y-5 max-w-3xl">
             <div>
-            <h2 class="text-2xl font-bold text-navy tracking-tight">Penyimpanan & Reset</h2>
+            <h2 class="text-2xl font-bold text-navy tracking-tight">Penyimpanan</h2>
             <p class="text-sm text-slate-500">Pantau ukuran data lokal dan bersihkan arsip atau reset konfigurasi.</p>
             </div>
             <div class="bg-white rounded-2xl border border-beige shadow-card p-5 grid grid-cols-3 gap-4 text-center">
@@ -1156,7 +1113,7 @@ renderShifts() {
 return `
 <div class="space-y-6">
 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-<div><h2 class="text-2xl font-bold text-navy tracking-tight">Pengaturan Shift</h2><p class="text-sm text-slate-500">Kustomisasi nama shift, jam kerja, warna sel, dan minimal karyawan.</p></div>
+<div><h2 class="text-2xl font-bold text-navy tracking-tight">Jenis Shift</h2><p class="text-sm text-slate-500">Kustomisasi nama shift, jam kerja, warna sel, dan minimal karyawan.</p></div>
 <button onclick="app.openAddShiftModal()" class="bg-navy hover:bg-navy-dark text-white px-4 py-2.5 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 shadow-md transition"><i data-lucide="plus-circle" class="w-4 h-4"></i> Tambah Shift Baru</button>
 </div>
 <div class="grid md:grid-cols-2 gap-4">
@@ -2209,6 +2166,29 @@ window.app = new SmartShiftApp();
 .role-pill.editor{background:#dcf5e1;color:#1b6b33}
 .member-del{width:36px;height:36px;display:grid;place-items:center;border:0;background:transparent;color:#d32f2f}
 @media(prefers-reduced-motion:reduce){.drawer *{transition:none!important}}
+.set-page{padding-bottom:0}
+#team-panel{margin-top:0;padding-bottom:calc(110px + env(safe-area-inset-bottom,0px))}
+.set-page .log-day{margin:22px 4px 8px}
+.set-group{background:#fff;border:1px solid #f1ead8;border-radius:24px;overflow:hidden;box-shadow:0 4px 14px rgba(0,0,0,.03)}
+.set-row{display:flex;align-items:center;gap:13px;width:100%;box-sizing:border-box;text-align:left;background:transparent;border:0;border-top:1px solid #f3eee0;padding:13px 14px;color:#171717}
+.set-row:first-child{border-top:0}
+.set-icon{width:44px;height:44px;border-radius:14px;display:grid;place-items:center;flex:none}
+.set-icon svg{width:22px;height:22px}
+.set-icon.violet{background:#eadcff;color:#5b2a9d}.set-icon.green{background:#cdf0da;color:#1b6b3a}.set-icon.blue{background:#cfe6ff;color:#1d5c96}
+.set-icon.yellow{background:#ffe68a;color:#765b00}.set-icon.orange{background:#ffd9bd;color:#99460c}.set-icon.pink{background:#ffd0dc;color:#9c2048}
+.set-text{flex:1;min-width:0}
+.set-text b{display:block;font-size:14px}
+.set-text small{display:block;font-size:11px;color:#777;margin-top:2px}
+.set-go{width:16px;height:16px;color:#aaa;flex:none}
+.drawer{margin-top:22px!important;border-radius:24px!important;border-color:#e6e0fb!important}
+.drawer-head{background:#f3f0ff!important;padding:13px 14px!important}
+.drawer-head .head-icon{width:44px;height:44px;border-radius:50%;background:#dcd4ff;color:#5a48b8}
+.head-text{flex:1;min-width:0}
+.head-text b{display:block;font-size:14px}
+.head-text small{display:block;font-size:11px;color:#777}
+.drawer-head .head-arrow{border:0}
+.drawer.open .head-arrow svg{transform:rotate(90deg)!important}
+.drawer-list .team{border:0;border-radius:0;margin:0;border-bottom:1px solid #eee}
 .team{background:#fff;border:1px solid #eee8d9;border-radius:18px;padding:14px;margin-top:12px;font-size:13px}
 .team h3{font-weight:700;margin-bottom:6px}
 .team-row{display:flex;flex-wrap:wrap;align-items:center;gap:7px;padding:10px 0;border-top:1px solid #eee}
@@ -2336,7 +2316,7 @@ async function start() {
         const div = (cls, parent, text) => { const x = el('div', text, parent); x.className = cls; return x; };
         const icon = (name, parent) => { el('i', '', parent).dataset.lucide = name; };
         const owner = role === 'owner';
-        const account = div('acc', box);
+        const account = div('acc', $('settings-account') || box);
         const top = div('acc-top', account); el('h3', 'Akun', top);
         const badge = div('acc-badge', top); if (owner) icon('crown', badge); el('span', owner ? 'Pemilik' : role === 'viewer' ? 'Crew, lihat saja' : 'Crew', badge);
         const who = div('acc-who', account);
@@ -2361,12 +2341,15 @@ async function start() {
                 button('Tolak', row, () => F.deleteDoc(F.doc(db, 'requests', r.id)));
             });
             const listed = members.filter(m => m.id !== email);
-            el('h3', 'Anggota tim', box).className = 'team-title';
-            const drawer = div('drawer' + (teamOpen ? ' open' : ''), box);
+                        const drawer = div('drawer' + (teamOpen ? ' open' : ''), box);
             const head = el('button', '', drawer); head.className = 'drawer-head'; head.setAttribute('aria-expanded', teamOpen);
-            icon('users', div('head-icon', head)); el('b', 'Anggota tim', head); el('span', `${listed.length} anggota`, head).className = 'head-count'; icon('chevron-down', div('head-arrow', head));
+            icon('users', div('head-icon', head));
+            const label = div('head-text', head); el('b', 'Anggota', label); el('small', 'Kelola akses tim & peran', label);
+            el('span', requests.length ? `${requests.length} permintaan` : `${listed.length} anggota`, head).className = 'head-count';
+            icon('chevron-right', div('head-arrow', head));
             head.onclick = () => { teamOpen = !teamOpen; drawer.classList.toggle('open', teamOpen); head.setAttribute('aria-expanded', teamOpen); };
             const list = div('drawer-list', div('drawer-body', drawer));
+            list.append(team);
             listed.forEach(m => {
                 const row = div('member', list);
                 icon('user', div('member-avatar', row));
