@@ -846,6 +846,7 @@ this.pushUndo();
 if (found) Object.assign(found, data);
 else this.state.shifts.push({ id: 'SH-' + Date.now().toString(36), code: name, textColor: '#1E293B', ...data });
 this.shiftForm = null;
+sortShifts(this.state.shifts);
 this.logActivity('Sistem', found ? 'Pengaturan shift disimpan' : 'Shift ditambahkan', 'Shift ' + name);
 this.render();
 this.showToast('Shift disimpan', 'success');
@@ -962,21 +963,25 @@ ${action('pn-reset', 'triangle-alert', 'confirmResetAllData', 'Reset Seluruh Dat
             const stats = this.getDashboardTodayStats(today);
             const dateObj = new Date(today + 'T00:00:00');
             const deviceHour = new Date().getHours();
-            const greeting = deviceHour >= 4 && deviceHour < 11 ? 'Selamat pagi' : deviceHour >= 11 && deviceHour < 15 ? 'Selamat siang' : deviceHour >= 15 && deviceHour < 18 ? 'Selamat sore' : 'Selamat malam';
+            const greeting = deviceHour >= 4 && deviceHour < 11 ? 'Selamat Pagi' : deviceHour >= 11 && deviceHour < 15 ? 'Selamat Siang' : deviceHour >= 15 && deviceHour < 18 ? 'Selamat Sore' : 'Selamat Malam';
             const greetingIcon = deviceHour >= 4 && deviceHour < 11 ? 'sunrise' : deviceHour >= 11 && deviceHour < 15 ? 'sun' : deviceHour >= 15 && deviceHour < 18 ? 'sunset' : 'moon';
+            const next = new Date(today + 'T00:00:00'); next.setDate(next.getDate() + 1);
+            const tomorrow = toISO(next);
             return `
             <div class="dashboard-page fade-in">
               <div class="dashboard-heading">
-                <div><h2 class="dash-title">Dashboard</h2><p>${greeting}, Editor 👋<br>Berikut ringkasan jadwal ${this.escapeHtml(this.state.outletName)} hari ini.</p></div>
+                <div><h2 class="hi">${greeting}, ${this.escapeHtml(this.userName || 'Editor')} 👋</h2><p>Berikut ringkasan jadwal ${this.escapeHtml(this.state.outletName)}.</p></div>
                 <div class="dashboard-date"><i data-lucide="calendar-days" class="w-5 h-5" style="color:#d6a900;flex:none"></i><span>${DAYS_ID[dateObj.getDay()]},<br>${dateObj.getDate()} ${MONTHS_ID[dateObj.getMonth()].slice(0,3)}</span></div>
               </div>
+              <div class="dash-section-head"><h3>Jadwal Besok <small>· ${DAYS_ID[next.getDay()]}, ${next.getDate()} ${MONTHS_ID[next.getMonth()].slice(0, 3)} ${next.getFullYear()}</small></h3></div>
+              ${this.renderShiftCards(tomorrow, true)}
+              <div class="dash-section-head"><h3>Jadwal Hari Ini</h3><button class="dash-link" onclick="app.switchTab('schedule')">Lihat Semua <i data-lucide="chevron-right" class="inline w-4 h-4"></i></button></div>
+              ${this.renderShiftCards(today, false)}
               <div class="dash-stats">
                 <div class="dash-stat"><div class="dash-stat-icon"><i data-lucide="users"></i></div><div class="dash-stat-value">${stats.totalCrew}</div><div class="dash-stat-label">Total Crew</div></div>
                 <div class="dash-stat"><div class="dash-stat-icon"><i data-lucide="calendar-check"></i></div><div class="dash-stat-value">${stats.activeShifts}</div><div class="dash-stat-label">Shift Aktif</div></div>
                 <div class="dash-stat"><div class="dash-stat-icon"><i data-lucide="circle-check"></i></div><div class="dash-stat-value">${stats.scheduledCrew}</div><div class="dash-stat-label">Masuk Hari Ini</div></div>
               </div>
-              <div class="dash-section-head"><h3>Jadwal Hari Ini</h3><button class="dash-link" onclick="app.switchTab('schedule')">Lihat Semua <i data-lucide="chevron-right" class="inline w-4 h-4"></i></button></div>
-              ${this.renderTodayScheduleWidgetSlide()}
               <div class="dash-section-head"><h3>Akses Cepat</h3></div>
               <div class="quick-grid">
                 <button class="quick-action" onclick="app.switchTab('schedule')"><span class="quick-action-icon"><i data-lucide="calendar-plus"></i></span><span>Buat Jadwal</span></button>
@@ -1019,6 +1024,28 @@ ${action('pn-reset', 'triangle-alert', 'confirmResetAllData', 'Reset Seluruh Dat
             const next = candidates[0];
             if (!next) return `<div class="next-shift-card"><div><div class="next-shift-label">SHIFT BERIKUTNYA</div><div class="next-shift-name">Tidak ada shift berikutnya</div><div class="next-shift-meta">Tidak ada jadwal mendatang untuk hari ini.</div></div><button class="next-shift-action" onclick="app.switchTab('schedule')">Lihat Jadwal →</button></div>`;
             return `<div class="next-shift-card"><div class="min-w-0"><div class="next-shift-label">SHIFT BERIKUTNYA</div><div class="next-shift-name">${this.escapeHtml(next.shift.name)} · ${this.escapeHtml(next.shift.start)}</div><div class="next-shift-meta">${next.members.map(e => this.escapeHtml(this.widgetName(e.name))).join(', ')}</div></div><button class="next-shift-action" onclick="app.switchTab('schedule')">Lihat →</button></div>`;
+        }
+
+        renderShiftCards(date, upcoming) {
+            const esc = v => this.escapeHtml(v);
+            const emps = this.getSortedEmployees();
+            const of = id => emps.filter(e => (this.state.schedule[e.id] || {})[date] === id);
+            const names = list => list.map(e => `<button type="button" onclick="app.openEmployeeScheduleModal('${e.id}')">${esc(this.widgetName(e.name))}</button>`).join('');
+            const note = (this.state.dayNotes[date] || '').trim();
+            const filled = this.state.shifts.some(x => of(x.id).length);
+            const time = v => esc(this.formatShiftTimeDot(v));
+            const cards = this.state.shifts.filter(x => !x.absence || of(x.id).length).map(x => {
+                const list = of(x.id);
+                return `<div class="sc" style="background:${esc(x.color)};color:${esc(x.textColor)}">
+                  <div class="sc-head"><b>${esc(x.name)}</b><span>${x.isOff ? '' : `${time(x.start)} - ${time(x.end)}`}</span><em>${list.length} orang</em></div>
+                  <div class="sc-names">${names(list) || '<small>Belum ada orang di shift ini.</small>'}</div>
+                </div>`;
+            }).join('');
+            const empty = emps.filter(e => !this.state.shifts.some(x => x.id === (this.state.schedule[e.id] || {})[date]));
+            const body = upcoming && !filled
+                ? '<div class="sc-none">Jadwal besok belum diisi. Santai, nanti muncul di sini ya.</div>'
+                : cards + (empty.length ? `<div class="sc-none">Belum diisi: <span class="sc-names">${names(empty)}</span></div>` : '');
+            return `<div class="sc-list ${upcoming ? 'next' : ''}">${body}${note ? `<p class="sc-note"><b>Catatan:</b> ${esc(note)}</p>` : ''}</div>`;
         }
 
         renderTodayScheduleWidgetSlide() {
@@ -2149,6 +2176,12 @@ const o = document.getElementById('modal-overlay'); o.classList.add('hidden'); o
     wrap('updateMeta', function (key, value) { return ['Sistem', 'Aturan jadwal diubah', `${({ outletName: 'Nama outlet', startDate: 'Mulai periode', endDate: 'Selesai periode', maxConsecutiveWorkDays: 'Maks. hari beruntun', address: 'Alamat', phone: 'Nomor telepon', openTime: 'Jam buka', closeTime: 'Jam tutup', minCrew: 'Minimal crew', maxWeeklyHours: 'Maks. jam per minggu', weeklyOffEnabled: 'Libur mingguan', overtimeAllowed: 'Lembur' })[key] || key}: ${value}`]; });
 })();
 
+// Urutan shift mengikuti jam mulai
+const sortShifts = list => list.sort((a, b) => {
+    const at = x => !x.isOff && /^\d{1,2}[:.]\d{2}/.test(x.start || '') ? String(x.start).replace('.', ':').padStart(5, '0') : '99';
+    return at(a).localeCompare(at(b));
+});
+
 // Jenis tidak masuk: Izin, Cuti, Sakit
 (() => {
     const extra = [['IZ', 'Izin', '#D6E8FF', '#1D4E89'], ['CT', 'Cuti', '#DDF3E0', '#1B6B33'], ['SK', 'Sakit', '#FFD9D6', '#9B2226']];
@@ -2161,6 +2194,7 @@ const o = document.getElementById('modal-overlay'); o.classList.add('hidden'); o
                     state.shifts.push({ id, code: label, name: label, start: '-', end: '-', color, textColor, minStaff: 0, isOff: true, absence: true });
                 }
             });
+            sortShifts(state.shifts);
             return state;
         };
     });
@@ -2330,6 +2364,18 @@ body.role-viewer .pn-danger,body.role-editor .pn-danger{display:none}
 .sh-form button{min-height:46px;margin-top:12px;border-radius:14px;border:1px solid #eee8d9;background:#fff;font-size:13px;font-weight:700}
 .sh-form button.primary{background:#171717;color:#fff}
 body.role-viewer .sh-item button,body.role-viewer .sh-add{display:none}
+.dashboard-page h2.hi{font-size:25px;font-weight:800;line-height:1.25;overflow-wrap:anywhere}
+.dash-section-head h3 small{font-size:11px;font-weight:600;color:#777}
+.sc-list{display:flex;flex-direction:column;gap:10px}
+.sc{border-radius:22px;padding:13px 14px}
+.sc-head{display:flex;align-items:center;gap:8px;font-size:12px}
+.sc-head b{font-size:15px}
+.sc-head em{margin-left:auto;font-style:normal;font-weight:700;background:rgba(255,255,255,.65);border-radius:99px;padding:3px 9px;white-space:nowrap}
+.sc-names{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px}
+.sc-names button{border:0;background:#fff;color:#171717;border-radius:99px;min-height:34px;padding:5px 12px;font-size:12px;font-weight:600}
+.sc-list.next .sc{opacity:.62;filter:saturate(.75)}
+.sc-none{background:#fff;border:1px dashed #e8dfc4;border-radius:18px;padding:13px;font-size:12px;color:#666}
+.sc-note{font-size:12px;color:#666;margin:0 4px}
 .team{background:#fff;border:1px solid #eee8d9;border-radius:18px;padding:14px;margin-top:12px;font-size:13px}
 .team h3{font-weight:700;margin-bottom:6px}
 .team-row{display:flex;flex-wrap:wrap;align-items:center;gap:7px;padding:10px 0;border-top:1px solid #eee}
@@ -2530,6 +2576,7 @@ async function start() {
         stop();
         if (!user) return gate('Masuk untuk melihat jadwal.', true);
         email = user.email.toLowerCase();
+        app.userName = (user.displayName || '').trim().split(/\s+/)[0] || email.split('@')[0];
         gate('Memeriksa akses...');
         F.onSnapshot(F.doc(db, 'access', email), snap => {
             const next = snap.data()?.role;
