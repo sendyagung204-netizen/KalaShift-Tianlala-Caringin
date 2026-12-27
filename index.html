@@ -2501,13 +2501,52 @@ body.role-viewer .sh-item button,body.role-viewer .sh-add{display:none}
 body.role-viewer .wk-chip select,body.role-viewer [onclick*="autoGenerate"],body.role-viewer [onclick*="app.undo"],body.role-viewer [onclick*="app.redo"],body.role-viewer [onclick*="saveToHistory"],body.role-viewer [onclick*="FromHistory"],body.role-viewer [onclick*="duplicateHistory"],body.role-viewer [onclick*="deleteHistory"]{display:none!important}
 body.role-viewer .sub-page input,body.role-viewer .sub-page select{pointer-events:none;opacity:.6}
 body:not(.role-owner) [onclick*="confirmClearHistory"],body.role-viewer [onclick*="confirmClearSchedule"],body:not(.role-owner) [onclick*="clearActivity"],body:not(.role-owner) [onclick*="ResetAll"],body:not(.role-owner) [onclick*="exportJSONBackup"],body:not(.role-owner) [onclick*="json-import-input"]{display:none!important}
+#gate .lg{display:none}
+#gate.login{justify-content:flex-start;gap:0;overflow-x:hidden;overflow-y:auto;background:#FFFBEB;color:#111;padding:calc(env(safe-area-inset-top,0px) + 3vh) 26px calc(env(safe-area-inset-bottom,0px) + 10px)}
+#gate.login>*{position:relative;z-index:1;flex:none;max-width:420px}
+#gate.login .lg{display:block}
+#gate.login>svg.lg,#gate.login>i.lg{position:absolute;z-index:0;max-width:none;pointer-events:none;fill:#FFD54F}
+#gate.login .lg-top{top:0;right:0;width:min(46vw,210px);opacity:.35}
+#gate.login .lg-bottom{bottom:0;left:0;width:100%;height:76px;opacity:.38}
+#gate.login .lg-dot{left:-60px;bottom:90px;width:150px;height:150px;border-radius:50%;background:#FFD54F;opacity:.16}
+#gate.login #gate-logo{width:clamp(88px,14vh,116px);height:clamp(88px,14vh,116px);background:#0b0705;border:4px solid #ffe59a;box-shadow:0 8px 24px rgba(0,0,0,.14);animation:none}
+#gate.login h1{font-size:clamp(38px,6.4vh,48px);letter-spacing:-.04em;line-height:1.1;margin-top:1.4vh;animation:none}
+#gate.login .lg-sub{font-size:15px}
+#gate.login .lg-line{display:flex;align-items:center;gap:9px;margin-top:1.3vh}
+.lg-line::before,.lg-line::after{content:"";width:38px;height:1px;background:#d9d2bd}
+.lg-line i{width:7px;height:7px;border-radius:50%;background:#FFC107}
+#gate.login h2{font-size:clamp(24px,3.8vh,29px);font-weight:800;margin-top:3.6vh}
+#gate.login .lg-desc{font-size:14px;line-height:1.5;color:#4b4b4b;margin-top:5px}
+#gate.login #gate-msg{font-size:12px;color:#b3261e;margin-top:6px}
+#gate.login #gate-msg.quiet{display:none}
+#gate.login #gate-in{display:flex;align-items:center;width:100%;min-height:60px;margin-top:2.4vh;padding:0 10px;border:0;border-radius:16px;background:#FFD54F;color:#111;font-size:16px;font-weight:800;box-shadow:0 10px 22px rgba(255,193,7,.32);transition:transform .15s,filter .15s}
+#gate.login #gate-in:hover{filter:brightness(1.03)}
+#gate.login #gate-in:active{transform:scale(.98)}
+#gate.login #gate-in:focus-visible{outline:3px solid #111;outline-offset:2px}
+#gate.login #gate-in:disabled{opacity:.7}
+.lg-g{display:none}
+#gate.login .lg-g{display:grid;place-items:center;width:40px;height:40px;border-radius:50%;background:#fff;flex:none}
+.lg-g img{width:22px;height:22px}
+#gate-label{flex:1}
+#gate.login #gate-label{padding-right:40px}
+#gate.login .lg-crew{display:flex;align-items:center;gap:10px;width:100%;margin-top:2.6vh}
+.lg-crew::before,.lg-crew::after{content:"";flex:1;border-top:1px dashed #d6cfb8}
+.lg-crew span{display:grid;place-items:center;width:32px;height:32px;border-radius:50%;background:#fff1bd}
+.lg-crew svg,.lg-pill svg{width:16px;height:16px;fill:none;stroke:#111;stroke-width:2;stroke-linecap:round}
+#gate.login .lg-only{font-size:12px;color:#4b4b4b;margin-top:6px}
+#gate.login .lg-pill{display:flex;align-items:center;gap:6px;margin-top:9px;padding:6px 13px;border:1px solid #f4d978;border-radius:99px;background:#fff6d6;font-size:11px;font-weight:600}
+#gate.login .lg-foot{display:flex;flex-direction:column;margin-top:auto;padding-top:22px}
+.lg-foot b{font-size:12px}
+.lg-foot em{font-size:10px;color:#6b6b6b}
 </style>
-<div id="gate"><img id="gate-logo" alt="Logo Tianlala"><h1>KalaShift</h1><div id="gate-dots"><i></i><i></i><i></i></div><p id="gate-msg">Memuat...</p><button id="gate-ask" hidden>Minta akses</button><button id="gate-in" hidden>Masuk dengan Google</button><button id="gate-out" hidden>Ganti akun</button></div>
+<div id="gate"><svg class="lg lg-top" viewBox="0 0 200 120" aria-hidden="true"><path d="M20 0C40 42 78 18 108 48s40 62 92 64V0Z"/></svg><i class="lg lg-dot" aria-hidden="true"></i><svg class="lg lg-bottom" viewBox="0 0 400 90" preserveAspectRatio="none" aria-hidden="true"><path d="M0 34C70 4 130 62 214 46S342 4 400 24V90H0Z"/></svg>
+<img id="gate-logo" alt="Logo Tianlala"><h1>KalaShift</h1><div class="lg lg-sub">Jadwal Shift Tianlala Caringin</div><div class="lg lg-line"><i></i></div><h2 class="lg">Selamat Datang</h2><p class="lg lg-desc">Masuk untuk melihat jadwal shift kamu<br>di Tianlala Caringin.</p><div id="gate-dots"><i></i><i></i><i></i></div><p id="gate-msg">Memuat...</p><button id="gate-ask" hidden>Minta akses</button><button id="gate-in" hidden><span class="lg-g"><img src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg" alt="" onerror="this.hidden=true"></span><span id="gate-label">Lanjut dengan Google</span></button><button id="gate-out" hidden>Ganti akun</button>
+<div class="lg lg-crew"><span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6 8-6s8 2 8 6"/></svg></span></div><div class="lg lg-only">Hanya untuk crew yang terdaftar</div><div class="lg lg-pill"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>Login aman dengan akun Google</div><div class="lg lg-foot"><b>KalaShift • v1.9</b><em>Dibuat oleh Sendy Agung</em></div></div>
 <script>document.getElementById('gate-logo').src = document.querySelector('.brand-logo img').src;</script>
 <script type="module">
 const V = 'https://www.gstatic.com/firebasejs/10.12.2/';
 const $ = id => document.getElementById(id);
-const gate = (msg, login = false, logout = false, ask = false) => { $('gate').hidden = false; $('gate-ask').hidden = !ask; $('gate-dots').hidden = login || logout; $('gate-msg').textContent = msg; $('gate-in').hidden = !login; $('gate-out').hidden = !logout; };
+const gate = (msg, login = false, logout = false, ask = false) => { $('gate').hidden = false; $('gate-ask').hidden = !ask; $('gate-dots').hidden = login || logout; $('gate').classList.toggle('login', login); $('gate-in').disabled = false; $('gate-label').textContent = 'Lanjut dengan Google'; $('gate-msg').classList.toggle('quiet', login && msg === 'Masuk untuk melihat jadwal.'); $('gate-msg').textContent = msg; $('gate-in').hidden = !login; $('gate-out').hidden = !logout; };
 
 async function start() {
     const [{ initializeApp }, A, F] = await Promise.all(['app', 'auth', 'firestore'].map(n => import(V + 'firebase-' + n + '.js')));
@@ -2683,7 +2722,7 @@ async function start() {
         list('access', v => { members = v; });
     };
 
-    $('gate-in').onclick = () => A.signInWithPopup(auth, new A.GoogleAuthProvider())
+    $('gate-in').onclick = () => ($('gate-in').disabled = true, $('gate-label').textContent = 'Memproses...', A.signInWithPopup)(auth, new A.GoogleAuthProvider())
         .catch(e => gate('Gagal masuk (' + e.code + '). Buka lewat Safari atau Chrome.', true));
     $('gate-out').onclick = () => A.signOut(auth).then(() => location.reload());
     $('gate-ask').onclick = () => F.setDoc(F.doc(db, 'requests', email), { name: auth.currentUser?.displayName || '', at: new Date().toISOString() })
