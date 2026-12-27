@@ -1167,6 +1167,16 @@ ${action('pn-reset', 'triangle-alert', 'confirmResetAllData', 'Reset Seluruh Dat
         /* ========================
                SCHEDULE BUILDER (AKSI & TABEL SAJA)
             ======================== */
+// Crew milik akun yang login: lewat email yang ditautkan, cadangannya nama lengkap yang persis sama dan unik
+myEmployeeId() {
+if (!this.userEmail) return null;
+const linked = this.state.employees.find(e => (e.email || '').toLowerCase() === this.userEmail);
+if (linked) return linked.id;
+const clean = v => String(v || '').trim().replace(/\s+/g, ' ').toLowerCase();
+const same = this.state.employees.filter(e => !e.email && this.userFullName && clean(e.name) === clean(this.userFullName));
+return same.length === 1 ? same[0].id : null;
+}
+
 renderScheduleBuilder() {
 const esc = v => this.escapeHtml(v);
 const sel = this.weekDate || this.deviceDate;
@@ -1175,11 +1185,12 @@ const shifts = this.state.shifts, all = this.getSortedEmployees();
 const emps = all.filter(e => !this.shiftFilter || (this.state.schedule[e.id] || {})[sel] === this.shiftFilter);
 const look = sh => !sh ? '' : sh.isOff && !sh.absence ? 'background:#171717;color:#fff' : `background:${esc(sh.color)};color:${esc(sh.textColor)}`;
 const dayLabel = d => `${d.dayName.slice(0, 3)}<br>${d.dateNum}`;
+const mine_ = this.myEmployeeId();
 const rows = emps.map(emp => {
   const mine = this.state.schedule[emp.id] || {};
   const list = days.map(d => shifts.find(x => x.id === mine[d.iso]));
   const work = list.filter(x => x && !x.isOff).length, off = list.filter(x => x && x.isOff && !x.absence).length, away = list.filter(x => x && x.absence).length;
-  return `<tr><th class="wk-name"><button onclick="app.openEmployeeScheduleModal('${emp.id}', '${sel}')">
+  return `<tr class="${emp.id === mine_ ? 'me' : ''}"><th class="wk-name"><button onclick="app.openEmployeeScheduleModal('${emp.id}', '${sel}')">
     <span class="wk-avatar">${esc(String(emp.name).charAt(0).toUpperCase())}</span>
     <span><b>${esc(this.widgetName(emp.name))}</b><small>${esc(emp.role || 'Staff')}<br>${work} kerja, ${off} libur${away ? `, ${away} absen` : ''}</small></span></button></th>
     ${days.map((d, n) => {
@@ -1601,6 +1612,7 @@ this.showModal(`
 <div><label class="block text-xs font-semibold text-navy mb-1">Jabatan / Posisi</label><input id="edit-emp-role" type="text" value="${this.escapeHtml(emp.role || 'Staff')}" class="w-full px-3.5 py-2.5 rounded-xl border border-beige bg-warmwhite text-sm"></div>
 <div><label class="block text-xs font-semibold text-navy mb-1">Jenis Kelamin</label><select id="edit-emp-gender" class="w-full px-3.5 py-2.5 rounded-xl border border-beige bg-warmwhite text-sm"><option value="L" ${gender === 'L' ? 'selected' : ''}>Laki-laki</option><option value="P" ${gender === 'P' ? 'selected' : ''}>Perempuan</option></select></div>
 <label class="flex items-center justify-between gap-3 py-2"><span class="text-sm font-semibold text-navy">Aktif di outlet ini</span><input id="edit-emp-active" type="checkbox" role="switch" class="em-switch" ${emp.active !== false ? 'checked' : ''}></label>
+<label class="block text-xs font-semibold text-navy">Email akun login (opsional)<input id="edit-emp-email" type="email" autocapitalize="off" value="${this.escapeHtml(emp.email || '')}" placeholder="nama@gmail.com" class="w-full"></label>
 <button type="button" onclick="app.deleteEmployee('${emp.id}')" class="w-full py-2.5 rounded-xl bg-red-50 text-red-700 text-sm font-semibold">Hapus Karyawan</button>
 </div>
 <div class="flex justify-end gap-2 mt-6">
@@ -1617,8 +1629,10 @@ const form = data || {
 name: document.getElementById('edit-emp-name').value.trim(),
 role: document.getElementById('edit-emp-role').value.trim() || 'Staff',
 gender: document.getElementById('edit-emp-gender').value === 'P' ? 'P' : 'L',
-active: document.getElementById('edit-emp-active').checked
+active: document.getElementById('edit-emp-active').checked,
+email: document.getElementById('edit-emp-email').value.trim().toLowerCase()
 };
+if (form.email && this.state.employees.some(e => e.id !== empId && (e.email || '').toLowerCase() === form.email)) return this.showToast('Email itu sudah dipakai crew lain', 'error');
 if (!form.name) return this.showToast('Nama karyawan tidak boleh kosong', 'error');
 if (!data && !form.active && emp.active !== false) {
 return this.askConfirm(`Nonaktifkan ${form.name}? Karyawan ini tidak akan tampil di tabel jadwal dan Dashboard, tapi datanya tetap tersimpan.`, () => this.confirmEditEmployee(empId, form));
@@ -2478,6 +2492,7 @@ body.role-viewer .sh-item button,body.role-viewer .sh-add{display:none}
 .app-foot{display:flex;flex-direction:column;align-items:center;gap:2px;margin-top:16px;text-align:center;color:#999;line-height:1.35}
 .app-foot b{font-size:11px;font-weight:700}
 .app-foot span{font-size:10px}
+.wk-card tbody tr.me td,.wk-card tbody tr.me .wk-name{background:#FFF3C4}
 .team{background:#fff;border:1px solid #eee8d9;border-radius:18px;padding:14px;margin-top:12px;font-size:13px}
 .team h3{font-weight:700;margin-bottom:6px}
 .team-row{display:flex;flex-wrap:wrap;align-items:center;gap:7px;padding:10px 0;border-top:1px solid #eee}
@@ -2679,6 +2694,8 @@ async function start() {
         stop();
         if (!user) return gate('Masuk untuk melihat jadwal.', true);
         email = user.email.toLowerCase();
+        app.userEmail = email;
+        app.userFullName = user.displayName || '';
         app.userName = (user.displayName || '').trim().split(/\s+/)[0] || email.split('@')[0];
         gate('Memeriksa akses...');
         F.onSnapshot(F.doc(db, 'access', email), snap => {
