@@ -764,6 +764,7 @@ if (tabId === 'dashboard') { this.pagerPage = 0; this.pagerPause = 0; }
                     case 'outlet-rules': container.innerHTML = this.renderOutletRules(); break;
                     case 'display-prefs': container.innerHTML = this.renderDisplayPrefs(); break;
                     case 'storage-reset': container.innerHTML = this.renderStorageReset(); break;
+case 'notes': container.innerHTML = this.renderNotes(); break;
                     case 'dashboard': container.innerHTML = this.renderDashboard(); break;
                     case 'schedule': container.innerHTML = this.renderScheduleBuilder(); break;
                     case 'employees': container.innerHTML = this.renderEmployees(); break;
@@ -771,8 +772,8 @@ if (tabId === 'dashboard') { this.pagerPage = 0; this.pagerPause = 0; }
                     case 'history': container.innerHTML = this.renderHistory(); break;
                     case 'export': container.innerHTML = this.renderExport(); break;
                 }
-                container.classList.toggle('sub-page', ['employees', 'shifts', 'export', 'outlet-rules', 'display-prefs', 'storage-reset'].includes(this.currentTab));
-if (['employees', 'shifts', 'export', 'outlet-rules', 'display-prefs', 'storage-reset'].includes(this.currentTab)) {
+                container.classList.toggle('sub-page', ['employees', 'shifts', 'export', 'outlet-rules', 'display-prefs', 'storage-reset', 'notes'].includes(this.currentTab));
+if (['employees', 'shifts', 'export', 'outlet-rules', 'display-prefs', 'storage-reset', 'notes'].includes(this.currentTab)) {
                     container.insertAdjacentHTML('afterbegin', `<button onclick="app.switchTab('settings')" class="back-btn lg:hidden"><i data-lucide="chevron-left" class="w-4 h-4"></i> Pengaturan</button>`);
                 }
                 lucide.createIcons();
@@ -795,7 +796,8 @@ return `<div class="dashboard-page set-page">
 ${group('1. Preferensi &amp; Aturan', [
 ['outlet-rules', 'Profil Outlet &amp; Aturan Jadwal', `${this.state.outletName} · Maks ${this.state.maxConsecutiveWorkDays} hari`, 'store', 'violet'],
 ['display-prefs', 'Tampilan', 'Format jam &amp; nama'.replace('&amp;', '&'), 'monitor', 'green'],
-['storage-reset', 'Penyimpanan', `${this.state.savedSchedules.length} arsip · Kelola & reset data`, 'database', 'blue']])}
+['storage-reset', 'Penyimpanan', `${this.state.savedSchedules.length} arsip · Kelola & reset data`, 'database', 'blue'],
+['notes', 'Tambahkan Catatan', 'Tambah &amp; kelola catatan jadwal'.replace('&amp;', '&'), 'notebook-pen', 'yellow']])}
 ${group('2. Master Data', [
 ['employees', 'Data Karyawan', `${this.activeEmployees().length} crew aktif`, 'users', 'yellow'],
 ['shifts', 'Jenis Shift', `${this.state.shifts.length} jenis shift aktif`, 'sliders-horizontal', 'orange'],
@@ -935,6 +937,90 @@ this.render();
 this.showToast('Preferensi tampilan disimpan', 'success');
 }
 
+noteLines(date) {
+return String(this.state.dayNotes[date] || '').split('\n').map(t => t.trim()).filter(Boolean);
+}
+
+renderNoteBanner(date) {
+const d = new Date(date + 'T00:00:00'), label = `${d.getDate()} ${MONTHS_ID[d.getMonth()].slice(0, 3)}`;
+return this.noteLines(date).map(t => `<div class="nb"><span class="nb-icon" aria-hidden="true">📢</span><div class="nb-window"><span class="nb-text">${label} - ${this.escapeHtml(t)}</span></div></div>`).join('');
+}
+
+// Teks berjalan hanya bila lebih panjang dari bannernya
+runNotes() {
+document.querySelectorAll('.nb-window').forEach(box => {
+const text = box.firstElementChild;
+text.classList.remove('run');
+if (text.scrollWidth <= box.clientWidth) return;
+text.style.setProperty('--from', box.clientWidth + 'px');
+text.style.animationDuration = (box.clientWidth + text.scrollWidth) / 55 + 's';
+text.classList.add('run');
+});
+}
+
+renderNotes() {
+const esc = v => this.escapeHtml(v), edit = this.noteEdit;
+const value = edit ? this.noteLines(edit.date)[edit.i] || '' : '';
+const all = Object.keys(this.state.dayNotes).sort().reverse().flatMap(date => this.noteLines(date).map((text, i) => ({ date, text, i })));
+const label = iso => `${DAYS_ID[new Date(iso + 'T00:00:00').getDay()]}, ${this.formatDateIndo(iso)}`;
+const items = all.map(n => `<div class="of-card nt-item"><span class="set-icon yellow"><i data-lucide="calendar-days"></i></span>
+<span class="set-text"><b>${label(n.date)}</b><small>${esc(n.text)}</small></span>
+<button type="button" class="nt-edit" aria-label="Edit catatan" onclick="app.editNote('${n.date}', ${n.i})"><i data-lucide="pencil"></i></button>
+<button type="button" class="nt-del" aria-label="Hapus catatan" onclick="app.deleteNote('${n.date}', ${n.i})"><i data-lucide="trash-2"></i></button></div>`).join('');
+return `<div class="of-page">
+<h2>Tambahkan Catatan</h2><p>Catatan tampil di Dashboard pada tanggal yang dipilih.</p>
+<div class="of-card of-pad nt-form">
+<label class="of-field"><span>${edit ? 'Edit catatan' : 'Tambahkan Catatan untuk tim'}</span><textarea id="nt-text" rows="3" maxlength="200" placeholder="Tulis catatan untuk tim..." oninput="document.getElementById('nt-count').textContent = this.value.length + '/200'">${esc(value)}</textarea></label>
+<small id="nt-count">${value.length}/200</small>
+<label class="of-field"><span>Tanggal</span><input id="nt-date" type="date" value="${edit ? edit.date : getTodayISO()}"></label>
+<button type="button" class="tp-copy" onclick="app.saveNote()">Simpan</button>
+${edit ? '<button type="button" class="nt-cancel" onclick="app.noteEdit = null; app.render()">Batal</button>' : ''}
+</div>
+<p class="log-day">Daftar Catatan (${all.length})</p>
+${items || '<p class="em-empty">Belum ada catatan.</p>'}
+</div>`;
+}
+
+editNote(date, i) {
+this.noteEdit = { date, i };
+this.render();
+window.scrollTo(0, 0);
+document.getElementById('view-container').scrollIntoView();
+}
+
+setNotes(date, lines) {
+if (lines.length) this.state.dayNotes[date] = lines.join('\n');
+else delete this.state.dayNotes[date];
+}
+
+saveNote() {
+const text = document.getElementById('nt-text').value.replace(/\s+/g, ' ').trim();
+const date = document.getElementById('nt-date').value;
+if (!text || !date) return this.showToast('Isi catatan dan tanggalnya dulu', 'error');
+const edit = this.noteEdit;
+this.pushUndo();
+if (edit) {
+const old = this.noteLines(edit.date);
+if (edit.date === date) old[edit.i] = text; else old.splice(edit.i, 1);
+this.setNotes(edit.date, old);
+}
+if (!edit || edit.date !== date) this.setNotes(date, [...this.noteLines(date), text]);
+this.noteEdit = null;
+this.logActivity('Jadwal', edit ? 'Catatan diubah' : 'Catatan ditambahkan', `${this.formatDateIndo(date)}: ${text}`);
+this.render();
+this.showToast('Catatan disimpan', 'success');
+}
+
+deleteNote(date, i, ok = false) {
+if (!ok) return this.askConfirm('Hapus catatan ini?', () => this.deleteNote(date, i, true));
+const lines = this.noteLines(date), [gone] = lines.splice(i, 1);
+this.pushUndo();
+this.setNotes(date, lines);
+this.noteEdit = null;
+this.logActivity('Jadwal', 'Catatan dihapus', `${this.formatDateIndo(date)}: ${gone}`);
+this.render();
+}
+
 renderStorageReset() {
 const size = (new Blob([JSON.stringify(this.state)]).size / 1024).toFixed(1);
 const online = navigator.onLine;
@@ -1025,13 +1111,14 @@ ${action('pn-reset', 'triangle-alert', 'confirmResetAllData', 'Reset Seluruh Dat
         }
 
         renderPager(today, tomorrow) {
-            setTimeout(() => this.initPager());
+            setTimeout(() => { this.initPager(); this.runNotes(); });
             const page = this.pagerPage || 0;
             return `<div class="pg">
               <div class="pg-bar">
                 <div class="pg-tabs">${['Hari Ini', 'Besok'].map((t, i) => `<button type="button" class="${i === page ? 'on' : ''}" onclick="app.showPage(${i}, true)">${t}</button>`).join('')}</div>
                 <button class="dash-link" onclick="app.switchTab('schedule')">Lihat Semua <i data-lucide="chevron-right" class="inline w-4 h-4"></i></button>
               </div>
+              ${this.renderNoteBanner(today)}
               <div class="pg-track">${this.renderShiftCards(today, false)}${this.renderShiftCards(tomorrow, true)}</div>
               <div class="pg-dots">${[0, 1].map(i => `<i class="${i === page ? 'on' : ''}"></i>`).join('')}</div>
             </div>`;
@@ -1114,7 +1201,7 @@ ${action('pn-reset', 'triangle-alert', 'confirmResetAllData', 'Reset Seluruh Dat
             return `<div class="today-card ${upcoming ? 'upcoming' : ''}">
               <div class="today-card-head"><strong><i data-lucide="clock" class="inline w-4 h-4 mr-1" style="color:#f7c928"></i>Jadwal ${upcoming ? 'Besok' : 'Hari Ini'}<small class="pg-outlet">${esc(this.state.outletName)}</small></strong><span>${day}</span></div>
               ${body}
-              ${note ? `<div class="px-2 pt-2 text-xs text-gray-600"><strong>Catatan:</strong> ${esc(note)}</div>` : ''}
+              
               <div class="today-card-foot"><i data-lucide="calendar-check" class="inline w-4 h-4 mr-1"></i>${running} shift ${upcoming ? 'dijadwalkan besok' : 'berjalan hari ini'}, ${working} crew masuk</div>
             </div>`;
         }
@@ -2493,6 +2580,23 @@ body.role-viewer .sh-item button,body.role-viewer .sh-add{display:none}
 .app-foot b{font-size:11px;font-weight:700}
 .app-foot span{font-size:10px}
 .wk-card tbody tr.me td,.wk-card tbody tr.me .wk-name{background:#FFF3C4}
+.nb{display:flex;align-items:center;gap:9px;background:linear-gradient(90deg,#fff6cf,#ffe28a);border:1px solid #f4d566;border-radius:15px;padding:8px 11px;margin-bottom:8px;font-size:12px;font-weight:700;color:#171717}
+.nb-icon{width:30px;height:30px;border-radius:50%;background:#fff;display:grid;place-items:center;flex:none}
+.nb-window{flex:1;min-width:0;overflow:hidden;white-space:nowrap}
+.nb-text{display:inline-block}
+.nb-text.run{animation:nb-run linear infinite}
+@keyframes nb-run{from{transform:translateX(var(--from))}to{transform:translateX(-100%)}}
+@media(prefers-reduced-motion:reduce){.nb-window{white-space:normal}.nb-text.run{animation:none}}
+.nt-form #nt-count{display:block;text-align:right;font-size:10px;color:#999;margin:-6px 0 6px}
+.sub-page .nt-form textarea{width:100%;box-sizing:border-box;font-size:16px;border:1px solid #e8dfc4;border-radius:13px;background:#fffdf6;padding:11px 13px}
+.sub-page button.nt-cancel:not(.back-btn){width:100%;margin-top:8px;border:1px solid #eee8d9;background:#fff;font-size:13px;font-weight:700}
+.nt-item{display:flex;align-items:center;gap:10px;padding:12px;margin-bottom:9px}
+.nt-item .set-text small{overflow-wrap:anywhere}
+.sub-page .nt-item button:not(.back-btn){display:grid;place-items:center;width:40px;min-width:40px;height:40px;min-height:40px;border:0;flex:none}
+.nt-item button svg{width:17px;height:17px}
+.sub-page .nt-item .nt-edit{background:#dcf5e1;color:#1b6b33}
+.sub-page .nt-item .nt-del{background:#ffe4e4;color:#c62828}
+body.role-viewer .nt-form,body.role-viewer .nt-item button{display:none!important}
 .team{background:#fff;border:1px solid #eee8d9;border-radius:18px;padding:14px;margin-top:12px;font-size:13px}
 .team h3{font-weight:700;margin-bottom:6px}
 .team-row{display:flex;flex-wrap:wrap;align-items:center;gap:7px;padding:10px 0;border-top:1px solid #eee}
@@ -2641,7 +2745,7 @@ async function start() {
             return original.apply(app, args);
         };
     });
-    guard(['setUiPref', 'saveShiftForm', 'updateCell', 'autoGenerateSchedule', 'updateMeta', 'updatePref', 'updateShift', 'updateDayNote', 'confirmAddEmployee', 'confirmEditEmployee', 'deleteEmployee', 'confirmAddShift', 'deleteShift', 'saveToHistory', 'loadFromHistory', 'duplicateHistory', 'deleteHistory', 'undo', 'redo', 'confirmClearSchedule', 'clearSchedule'],
+    guard(['saveNote', 'editNote', 'deleteNote', 'setUiPref', 'saveShiftForm', 'updateCell', 'autoGenerateSchedule', 'updateMeta', 'updatePref', 'updateShift', 'updateDayNote', 'confirmAddEmployee', 'confirmEditEmployee', 'deleteEmployee', 'confirmAddShift', 'deleteShift', 'saveToHistory', 'loadFromHistory', 'duplicateHistory', 'deleteHistory', 'undo', 'redo', 'confirmClearSchedule', 'clearSchedule'],
         () => role === 'owner' || role === 'editor', 'Akun Anda hanya bisa melihat');
     guard(['confirmResetAllData', 'resetAllData', 'confirmClearHistory', 'clearHistory', 'clearActivity', 'exportJSONBackup', 'handleJsonImport'],
         () => role === 'owner', 'Hanya pemilik yang bisa melakukan ini');
