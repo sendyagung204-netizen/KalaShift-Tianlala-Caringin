@@ -1699,6 +1699,7 @@ this.showModal(`
 <div><label class="block text-xs font-semibold text-navy mb-1">Jabatan / Posisi</label><input id="edit-emp-role" type="text" value="${this.escapeHtml(emp.role || 'Staff')}" class="w-full px-3.5 py-2.5 rounded-xl border border-beige bg-warmwhite text-sm"></div>
 <div><label class="block text-xs font-semibold text-navy mb-1">Jenis Kelamin</label><select id="edit-emp-gender" class="w-full px-3.5 py-2.5 rounded-xl border border-beige bg-warmwhite text-sm"><option value="L" ${gender === 'L' ? 'selected' : ''}>Laki-laki</option><option value="P" ${gender === 'P' ? 'selected' : ''}>Perempuan</option></select></div>
 <label class="flex items-center justify-between gap-3 py-2"><span class="text-sm font-semibold text-navy">Aktif di outlet ini</span><input id="edit-emp-active" type="checkbox" role="switch" class="em-switch" ${emp.active !== false ? 'checked' : ''}></label>
+<label class="block text-xs font-semibold text-navy">No. WhatsApp (opsional)<input id="edit-emp-phone" type="tel" value="${this.escapeHtml(emp.phone || '')}" placeholder="08..." class="w-full"></label>
 <label class="block text-xs font-semibold text-navy">Email akun login (opsional)<input id="edit-emp-email" type="email" autocapitalize="off" value="${this.escapeHtml(emp.email || '')}" placeholder="nama@gmail.com" class="w-full"></label>
 <button type="button" onclick="app.deleteEmployee('${emp.id}')" class="w-full py-2.5 rounded-xl bg-red-50 text-red-700 text-sm font-semibold">Hapus Karyawan</button>
 </div>
@@ -1717,6 +1718,7 @@ name: document.getElementById('edit-emp-name').value.trim(),
 role: document.getElementById('edit-emp-role').value.trim() || 'Staff',
 gender: document.getElementById('edit-emp-gender').value === 'P' ? 'P' : 'L',
 active: document.getElementById('edit-emp-active').checked,
+phone: document.getElementById('edit-emp-phone').value.trim(),
 email: document.getElementById('edit-emp-email').value.trim().toLowerCase()
 };
 if (form.email && this.state.employees.some(e => e.id !== empId && (e.email || '').toLowerCase() === form.email)) return this.showToast('Email itu sudah dipakai crew lain', 'error');
@@ -2905,6 +2907,148 @@ window.addEventListener('DOMContentLoaded', () => {
     // setelah muat ulang, buang sisa riwayat lama
     const left = history.state?.k || 0;
     if (left) { moving = true; history.go(-left); } else history.replaceState({ k: 0 }, '');
+});
+</script>
+<style>
+.hi svg{display:inline;width:24px;height:24px;margin-left:6px;vertical-align:-3px;color:#e0a200}
+.wx{display:flex;align-items:center;justify-content:center;gap:4px;font-size:11px;color:#666;margin-top:5px}.wx svg{width:14px;height:14px}
+.rm{position:relative;display:inline-grid;place-items:center;width:32px;height:32px;margin-left:8px;border:0;border-radius:10px;background:#fff;color:#171717;vertical-align:middle}.rm svg{width:16px;height:16px}
+.rm i.dot{position:absolute;top:3px;right:3px;width:8px;height:8px;border-radius:50%;background:#22c55e}
+body.role-viewer .rm,body.role-viewer .xl{display:none}
+.mbtn{display:block;width:100%;margin-top:8px;padding:12px;border:0;border-radius:13px;background:#171717;color:#fff;font-size:13px;font-weight:700;text-align:center}.mbtn.alt{background:#fff4c9;color:#171717}
+.mlist{max-height:50vh;overflow:auto;font-size:13px}.mrow{display:flex;align-items:center;gap:8px;padding:9px 0;border-bottom:1px solid #eee}.mrow span{flex:1;min-width:0}
+.mrow a{background:#dcf5e1;color:#1b6b33;border-radius:10px;padding:8px 13px;font-weight:700}
+</style>
+<script>
+window.addEventListener('DOMContentLoaded', () => {
+    const app = window.app, $ = id => document.getElementById(id), esc = v => app.escapeHtml(v);
+    const dayAfter = (iso, n) => { const d = new Date(iso + 'T00:00:00'); d.setDate(d.getDate() + n); return toISO(d); };
+    const shiftOn = (e, iso) => app.state.shifts.find(s => s.id === (app.state.schedule[e.id] || {})[iso]);
+    const week = () => app.getWeekRangeMonSun(app.weekDate || app.deviceDate).days;
+    const head = t => `<h3 class="text-lg font-bold mb-2">${t}</h3>`;
+
+    // Cuaca Bandung (Open-Meteo), disimpan 30 menit
+    let weather = null, asked = 0;
+    const loadWeather = () => {
+        if (Date.now() - asked < 18e5) return;
+        asked = Date.now();
+        fetch('https://api.open-meteo.com/v1/forecast?latitude=-6.9175&longitude=107.6191&current=temperature_2m,weather_code')
+            .then(r => r.json()).then(j => { weather = j.current; decorate(); }).catch(() => {});
+    };
+
+    function decorate() {
+        if (app.currentTab === 'dashboard') {
+            loadWeather();
+            const hi = document.querySelector('h2.hi');
+            if (hi && !hi.querySelector('[data-lucide],svg')) {
+                const icon = /Pagi/i.test(hi.textContent) ? 'sunrise' : /Siang/i.test(hi.textContent) ? 'sun' : /Sore/i.test(hi.textContent) ? 'sunset' : 'moon';
+                hi.innerHTML = hi.innerHTML.replace('👋', '') + `<i data-lucide="${icon}"></i>`;
+            }
+            const date = document.querySelector('.dashboard-date');
+            if (date && weather) {
+                document.querySelector('.wx')?.remove();
+                const c = weather.weather_code, icon = c >= 95 ? 'cloud-lightning' : c >= 51 ? 'cloud-rain' : c >= 2 ? 'cloud' : 'sun';
+                const box = date.parentElement.classList.contains('wx-wrap') ? date.parentElement : document.createElement('div');
+                if (box !== date.parentElement) { box.className = 'wx-wrap'; date.before(box); box.append(date); }
+                box.insertAdjacentHTML('beforeend', `<div class="wx"><i data-lucide="${icon}"></i>Bandung ${Math.round(weather.temperature_2m)}°</div>`);
+            }
+            const title = document.querySelector('.today-card.upcoming .today-card-head strong');
+            if (title && !title.querySelector('.rm')) title.querySelector('.pg-outlet').insertAdjacentHTML('beforebegin', '<button type="button" class="rm" aria-label="Kirim pengingat H-1" onclick="app.openReminders()"><i data-lucide="send"></i><i class="dot"></i></button>');
+        }
+        const actions = document.querySelector('.wk-actions');
+        if (actions && !actions.querySelector('.xl')) actions.insertAdjacentHTML('beforeend', '<button type="button" class="xl" onclick="document.getElementById(\'xl-file\').click()">Impor Excel</button><button type="button" class="xl" onclick="app.downloadTemplate()">Template Excel</button>');
+        window.lucide?.createIcons();
+    }
+    const render = app.render;
+    app.render = (...a) => { const r = render.apply(app, a); decorate(); return r; };
+
+    // Pengingat H-1
+    app.openReminders = () => {
+        const iso = dayAfter(app.deviceDate, 1);
+        const rows = app.getSortedEmployees().map(e => [e, shiftOn(e, iso)]).filter(([, s]) => s && !s.isOff).map(([e, s]) => {
+            const text = `Halo ${e.name}, pengingat: besok ${app.formatDateIndo(iso)} kamu masuk shift ${s.name} (${s.start} - ${s.end}) di ${app.state.outletName}. Sampai jumpa!`;
+            const phone = String(e.phone || '').replace(/\D/g, '').replace(/^0/, '62');
+            return `<div class="mrow"><span><b>${esc(e.name)}</b><br>${esc(s.name)}</span><a target="_blank" rel="noopener" href="https://wa.me/${phone}?text=${encodeURIComponent(text)}" onclick="this.textContent='Dibuka ✓'">Kirim</a></div>`;
+        }).join('');
+        app.showModal(head('Pengingat besok') + `<div class="mlist">${rows || 'Belum ada crew yang masuk besok.'}</div><button class="mbtn alt" onclick="app.closeModal()">Tutup</button>`);
+    };
+
+    // Periksa jadwal sebelum disimpan
+    app.findProblems = () => week().flatMap(d => {
+        const list = app.activeEmployees().map(e => shiftOn(e, d.iso)), out = [];
+        app.state.shifts.filter(s => !s.isOff).forEach(s => {
+            const n = list.filter(x => x === s).length;
+            if (n < s.minStaff) out.push(n ? `${s.name} kurang ${s.minStaff - n} orang` : `${s.name} kosong`);
+        });
+        const empty = list.filter(x => !x).length;
+        if (empty) out.push(`${empty} crew belum diisi`);
+        return out.length ? [`${d.dayName} ${d.dateNum}: ${out.join(', ')}`] : [];
+    });
+    const save = app.saveToHistory;
+    app.saveToHistory = (force) => {
+        const problems = force === true ? [] : app.findProblems();
+        if (!problems.length) return save.call(app);
+        app.showModal(head('Jadwal minggu ini perlu dicek') + `<div class="mlist">${problems.map(p => `<div class="mrow"><span>${esc(p)}</span></div>`).join('')}</div>
+            <button class="mbtn" onclick="app.closeModal()">Perbaiki dulu</button><button class="mbtn alt" onclick="app.closeModal(); app.saveToHistory(true)">Tetap simpan</button>`);
+    };
+
+    // Impor Excel
+    const DAYS = ['SENIN', 'SELASA', 'RABU', 'KAMIS', 'JUMAT', 'SABTU', 'MINGGU'];
+    app.readSheet = ws => {
+        const text = (r, c) => String(ws.getRow(r).getCell(c).text || '').trim();
+        const days = week(), found = [], skipped = new Set();
+        let cols = null;
+        for (let r = 1; r <= ws.rowCount; r++) {
+            const cells = Array.from({ length: 15 }, (_, i) => text(r, i + 1).toUpperCase());
+            if (cells.includes('SENIN')) { cols = DAYS.map(d => cells.indexOf(d) + 1); continue; }
+            const name = text(r, 1).toUpperCase();
+            if (!cols || !name || name === 'NAMA') continue;
+            const emp = app.activeEmployees().find(e => e.name.toUpperCase() === name || app.exportName(e) === name);
+            if (!emp) { skipped.add('Nama tidak dikenal: ' + text(r, 1)); continue; }
+            cols.forEach((c, i) => {
+                const value = c ? text(r, c) : '';
+                if (!value || value === '-') return;
+                const s = app.state.shifts.find(x => x.name.toUpperCase() === value.toUpperCase());
+                if (s) found.push({ emp, shift: s, day: days[i] }); else skipped.add('Shift tidak dikenal: ' + value);
+            });
+        }
+        return { found, skipped: [...skipped] };
+    };
+    app.previewImport = ({ found, skipped }) => {
+        app._import = found;
+        const rows = [...new Set(found.map(f => f.emp))].map(e => `<div class="mrow"><span><b>${esc(e.name)}</b><br>${found.filter(f => f.emp === e).map(f => `${f.day.dayName.slice(0, 3)} ${esc(f.shift.name)}`).join(', ')}</span></div>`).join('');
+        const d = week();
+        app.showModal(head(`Pratinjau ${d[0].dateNum} ${d[0].monthShort} - ${d[6].dateNum} ${d[6].monthShort}`) + `<div class="mlist">${rows || 'Tidak ada data yang terbaca. Pastikan ada baris judul Nama, Senin sampai Minggu.'}${skipped.map(x => `<p style="color:#b3261e">${esc(x)}</p>`).join('')}</div>
+            ${found.length ? '<button class="mbtn" onclick="app.applyImport()">Simpan ke jadwal</button>' : ''}<button class="mbtn alt" onclick="app.closeModal()">Batal</button>`);
+    };
+    app.applyImport = () => {
+        if (document.body.classList.contains('role-viewer') || !app._import) return;
+        app.pushUndo();
+        app._import.forEach(f => { (app.state.schedule[f.emp.id] ||= {})[f.day.iso] = f.shift.id; });
+        app.logActivity('Jadwal', 'Jadwal diimpor dari Excel', `${app._import.length} isian`);
+        app._import = null;
+        app.closeModal(); app.render();
+    };
+    app.downloadTemplate = async () => {
+        const wb = new ExcelJS.Workbook(), ws = wb.addWorksheet('Jadwal');
+        ws.addRow(['Nama', ...DAYS.map(d => d[0] + d.slice(1).toLowerCase())]);
+        app.getSortedEmployees().forEach(e => ws.addRow([e.name]));
+        ws.columns.forEach(c => { c.width = 18; });
+        saveAs(new Blob([await wb.xlsx.writeBuffer()]), 'Template_Jadwal_KalaShift.xlsx');
+    };
+    const input = Object.assign(document.createElement('input'), { type: 'file', id: 'xl-file', accept: '.xlsx', hidden: true });
+    input.onchange = async () => {
+        const file = input.files[0];
+        input.value = '';
+        if (!file) return;
+        try {
+            const wb = new ExcelJS.Workbook();
+            await wb.xlsx.load(await file.arrayBuffer());
+            app.previewImport(app.readSheet(wb.worksheets[0]));
+        } catch (e) { app.showToast('File tidak bisa dibaca. Pakai format .xlsx', 'error'); }
+    };
+    document.body.append(input);
+    decorate();
 });
 </script>
 </body>
