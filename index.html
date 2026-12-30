@@ -943,7 +943,7 @@ return String(this.state.dayNotes[date] || '').split('\n').map(t => t.trim()).fi
 
 renderNoteBanner(date) {
 const d = new Date(date + 'T00:00:00'), label = `${d.getDate()} ${MONTHS_ID[d.getMonth()].slice(0, 3)}`;
-return this.noteLines(date).map(t => `<div class="nb"><span class="nb-icon" aria-hidden="true">📢</span><div class="nb-window"><span class="nb-text">${label} - ${this.escapeHtml(t)}</span></div></div>`).join('');
+return this.noteLines(date).map(t => `<div class="nb"><span class="nb-icon" aria-hidden="true"><i data-lucide="megaphone"></i></span><div class="nb-window"><span class="nb-text">${label} - ${this.escapeHtml(t)}</span></div></div>`).join('');
 }
 
 // Teks berjalan hanya bila lebih panjang dari bannernya
@@ -2582,6 +2582,7 @@ body.role-viewer .sh-item button,body.role-viewer .sh-add{display:none}
 .wk-card tbody tr.me td,.wk-card tbody tr.me .wk-name{background:#FFF3C4}
 .nb{display:flex;align-items:center;gap:9px;background:linear-gradient(90deg,#fff6cf,#ffe28a);border:1px solid #f4d566;border-radius:15px;padding:8px 11px;margin-bottom:8px;font-size:12px;font-weight:700;color:#171717}
 .nb-icon{width:30px;height:30px;border-radius:50%;background:#fff;display:grid;place-items:center;flex:none}
+.nb-icon svg{width:17px;height:17px;color:#b07d00}
 .nb-window{flex:1;min-width:0;overflow:hidden;white-space:nowrap}
 .nb-text{display:inline-block}
 .nb-text.run{animation:nb-run linear infinite}
