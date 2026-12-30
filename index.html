@@ -2600,6 +2600,10 @@ body.role-viewer .sh-item button,body.role-viewer .sh-add{display:none}
 .sub-page .nt-item .nt-edit{background:#dcf5e1;color:#1b6b33}
 .sub-page .nt-item .nt-del{background:#ffe4e4;color:#c62828}
 body.role-viewer .nt-form,body.role-viewer .nt-item button{display:none!important}
+.pb{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:12px}
+.pb .tag{font-size:11px;font-weight:700;border-radius:99px;padding:5px 11px;background:#dcf5e1;color:#1b6b33}.pb .tag.draft{background:#fff0b8;color:#7a5a00}
+.pb button{border:0;border-radius:12px;padding:10px 15px;background:#171717;color:#fff;font-size:12px;font-weight:700}.pb button.alt{background:#fff;color:#171717;border:1px solid #eee8d9}
+.seen{font-style:normal;color:#1b6b33;font-weight:700}.unseen{font-style:normal;background:#fff0b8;color:#7a5a00;border-radius:99px;padding:3px 9px;font-size:11px;font-weight:700}
 .team{background:#fff;border:1px solid #eee8d9;border-radius:18px;padding:14px;margin-top:12px;font-size:13px}
 .team h3{font-weight:700;margin-bottom:6px}
 .team-row{display:flex;flex-wrap:wrap;align-items:center;gap:7px;padding:10px 0;border-top:1px solid #eee}
@@ -2726,7 +2730,8 @@ async function start() {
         cache = { app: {}, schedule: {}, archives: {}, activity: {} };
         const waiting = new Set(Object.keys(cache));
         for (const name of Object.keys(cache)) {
-            const col = F.collection(db, name);
+            if (role === 'viewer' && (name === 'archives' || name === 'activity')) { waiting.delete(name); continue; }
+            const col = F.collection(db, role === 'viewer' && name === 'schedule' ? 'published' : name);
             const source = name === 'activity' ? F.query(col, F.orderBy('t', 'desc'), F.limit(200)) : col;
             stops.push(F.onSnapshot(source, snap => {
                 cache[name] = Object.fromEntries(snap.docs.map(x => [x.id, x.data()]));
@@ -2739,6 +2744,85 @@ async function start() {
         }
     };
     const stop = () => { stops.forEach(f => f()); stops = []; ready = false; };
+
+    // ===== Draft, Terbitkan, dan Sudah Dilihat =====
+    let pub = {}, releases = {}, views = [];
+    const seenSent = new Set();
+    const isAdmin = () => role === 'owner' || role === 'editor';
+    const weekOf = iso => app.getWeekRangeMonSun(iso).days;
+    const shownWeek = () => weekOf(app.weekDate || app.deviceDate);
+    const stamp = iso => new Date(iso).toLocaleString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+    const watchPublish = () => {
+        const watch = (name, set) => stops.push(F.onSnapshot(F.collection(db, name), snap => {
+            set(Object.fromEntries(snap.docs.map(d => [d.id, d.data()])));
+            if (ready) paint();
+        }, () => app.showToast('Aturan Firebase terbaru belum dipasang', 'error')));
+        watch('releases', v => { releases = v; });
+        if (isAdmin()) {
+            watch('published', v => { pub = v; });
+            watch('views', v => { views = Object.values(v); });
+        }
+    };
+    const dirty = days => app.activeEmployees().some(e => days.some(d => ((app.state.schedule[e.id] || {})[d.iso] || '') !== (pub[e.id]?.d?.[d.iso] || '')));
+    app.publishWeek = async (force) => {
+        if (!isAdmin()) return;
+        const problems = force === true ? [] : app.findProblems();
+        if (problems.length) return app.showModal(`<h3 class="text-lg font-bold mb-2">Periksa sebelum terbit</h3><div class="mlist">${problems.map(p => `<div class="mrow"><span>${app.escapeHtml(p)}</span></div>`).join('')}</div>
+            <button class="mbtn" onclick="app.closeModal()">Perbaiki dulu</button><button class="mbtn alt" onclick="app.closeModal(); app.publishWeek(true)">Tetap terbitkan</button>`);
+        const days = shownWeek(), batch = F.writeBatch(db);
+        app.state.employees.forEach(e => {
+            const d = {};
+            days.forEach(x => { d[x.iso] = (app.state.schedule[e.id] || {})[x.iso] || F.deleteField(); });
+            batch.set(F.doc(db, 'published', e.id), { d }, { merge: true });
+        });
+        batch.set(F.doc(db, 'releases', days[0].iso), { at: new Date().toISOString(), by: email });
+        try {
+            await batch.commit();
+            app.logActivity('Jadwal', 'Jadwal diterbitkan', `Minggu ${app.formatDateIndo(days[0].iso)}`);
+            app.showToast('Jadwal diterbitkan untuk crew', 'success');
+        } catch (e) { app.showToast('Gagal menerbitkan, cek aturan Firebase atau internet', 'error'); }
+    };
+    const seenBy = week => app.activeEmployees().map(e => ({ e, v: views.find(v => v.week === week && v.rel === releases[week]?.at && (v.emp === e.id || (e.email && v.email === e.email.toLowerCase()))) }));
+    app.openViewers = () => {
+        const list = seenBy(shownWeek()[0].iso);
+        app.showModal(`<h3 class="text-lg font-bold mb-2">${list.filter(x => x.v).length} dari ${list.length} crew sudah melihat</h3><div class="mlist">${list.map(({ e, v }) => `<div class="mrow"><span><b>${app.escapeHtml(e.name)}</b></span>${v ? `<em class="seen">✓ ${stamp(v.at)}</em>` : '<em class="unseen">Belum melihat</em>'}</div>`).join('')}</div>
+            <button class="mbtn" onclick="app.remindUnseen()">Ingatkan yang Belum via WhatsApp</button><button class="mbtn alt" onclick="app.closeModal()">Tutup</button>`);
+    };
+    app.remindUnseen = () => {
+        const days = shownWeek();
+        const rows = seenBy(days[0].iso).filter(x => !x.v).map(({ e }) => {
+            const phone = String(e.phone || '').replace(/\D/g, '').replace(/^0/, '62');
+            const text = `Halo ${e.name}, jadwal ${app.formatDateIndo(days[0].iso)} s/d ${app.formatDateIndo(days[6].iso)} sudah terbit. Tolong dicek ya: ${location.origin}${location.pathname}`;
+            return `<div class="mrow"><span><b>${app.escapeHtml(e.name)}</b></span><a target="_blank" rel="noopener" href="https://wa.me/${phone}?text=${encodeURIComponent(text)}" onclick="this.textContent='Dibuka ✓'">Kirim</a></div>`;
+        }).join('');
+        app.showModal(`<h3 class="text-lg font-bold mb-2">Ingatkan yang belum</h3><div class="mlist">${rows || 'Semua crew sudah melihat.'}</div><button class="mbtn alt" onclick="app.openViewers()">Kembali</button>`);
+    };
+    const markSeen = () => {
+        if (!ready || !['dashboard', 'schedule'].includes(app.currentTab) || document.hidden) return;
+        const week = weekOf(app.currentTab === 'schedule' ? (app.weekDate || app.deviceDate) : app.deviceDate)[0].iso, rel = releases[week]?.at;
+        const key = week + rel;
+        if (!rel || seenSent.has(key)) return;
+        seenSent.add(key);
+        F.setDoc(F.doc(db, 'views', `${week}_${email}`), { week, email, rel, emp: app.myEmployeeId() || '', at: new Date().toISOString() }).catch(() => seenSent.delete(key));
+    };
+    const publishBar = () => {
+        markSeen();
+        const range = document.querySelector('.wk-range');
+        if (app.currentTab !== 'schedule' || !range) return;
+        document.querySelector('.pb')?.remove();
+        const days = shownWeek(), rel = releases[days[0].iso];
+        let html = '';
+        if (isAdmin()) {
+            const draft = !rel || dirty(days), list = seenBy(days[0].iso);
+            html = `<span class="tag ${draft ? 'draft' : ''}">${!rel ? 'Draft' : draft ? 'Ada perubahan belum terbit' : 'Terbit ' + stamp(rel.at)}</span>
+                ${draft ? '<button type="button" onclick="app.publishWeek()">Terbitkan</button>' : ''}
+                ${rel ? `<button type="button" class="alt" onclick="app.openViewers()">${list.filter(x => x.v).length} dari ${list.length} crew sudah melihat</button>` : ''}`;
+        } else if (!rel) html = '<span class="tag draft">Jadwal minggu ini belum diterbitkan</span>';
+        if (html) range.insertAdjacentHTML('beforebegin', `<div class="pb">${html}</div>`);
+    };
+    const renderBefore = app.render;
+    app.render = function (...args) { const result = renderBefore.apply(app, args); publishBar(); return result; };
+    document.addEventListener('visibilitychange', markSeen);
 
     // Batasi aksi sesuai peran
     const guard = (names, allowed, message) => names.forEach(name => {
@@ -2850,11 +2934,12 @@ async function start() {
                 stop(); role = null;
                 return gate(`${email} belum diberi akses.`, false, true, true);
             }
+            if (role && role !== next) { stop(); pub = {}; views = []; }
             role = next;
             document.body.classList.remove('role-owner', 'role-editor', 'role-viewer');
             document.body.classList.add('role-' + role);
             watchTeam();
-            if (!stops.length) listen(); else paint();
+            if (!stops.length) { listen(); watchPublish(); } else paint();
         }, () => gate('Tidak bisa memeriksa akses.', false, true));
     });
 }
